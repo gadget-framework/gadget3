@@ -386,7 +386,7 @@ g3a_predate <- function (
                 # NB: See prey.cc::208
                 # stock__consratio == ratio
                 # stock__consratio proportion of prey that we're about to consume
-                stock__consratio <- stock__totalpredate / avoid_zero(stock__num * stock__wgt)
+                stock__consratio <- stock__totalpredate / avoid_zero_div(stock__num * stock__wgt)
                 stock__consratio <- overconsumption_f
 
                 # stock__overconsumption: biomass over overconsumption limit.  This is used by g3l_understocking()
@@ -398,7 +398,7 @@ g3a_predate <- function (
                 stock__consconv <- stock__totalpredate
                 stock__totalpredate <- (stock__num * stock__wgt) * stock__consratio
                 stock__overconsumption <- stock__overconsumption - sum(stock__totalpredate)
-                stock__consconv <- stock__totalpredate / avoid_zero(stock__consconv)
+                stock__consconv <- stock__totalpredate / avoid_zero_div(stock__consconv)
 
                 # Apply consumption
                 stock__num <- stock__num * (1 - stock__consratio)

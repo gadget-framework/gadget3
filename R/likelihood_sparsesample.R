@@ -219,7 +219,7 @@ g3l_sparsesample <- function (
 
             # Quantity is number of fish present in catch
             st_quantity_f <- substitute(
-                stock_ss(predprey__cons, vec = vec_sym) / avoid_zero(stock_ss(stock__wgt, vec = vec_sym)),
+                stock_ss(predprey__cons, vec = vec_sym) / avoid_zero_div(stock_ss(stock__wgt, vec = vec_sym)),
                 list(vec_sym = vec_sym) )
         } else {
             # Dummy predator to intersect with

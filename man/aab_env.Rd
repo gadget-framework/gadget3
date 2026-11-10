@@ -7,6 +7,7 @@
 \alias{avoid_zero}
 \alias{avoid_zero_vec}
 \alias{avoid_zero_log}
+\alias{avoid_zero_div}
 \alias{bounded}
 \alias{bounded_vec}
 \alias{g3_matrix_vec}
@@ -58,6 +59,13 @@
   \code{avoid_zero_vec} is identical to \code{avoid_zero}, and is only present for backward compatibility.
 }
 
+\section{avoid_zero_div}{
+  \code{avoid_zero_div(a)} makes a non-negative total safe to divide by.
+  Where \var{a} is exactly 0 it returns 1, otherwise \var{a} unchanged,
+  so small totals aren't inflated, and the result doesn't depend on model units.
+  Use it when the numerator is 0 whenever the total is, e.g. \code{x / avoid_zero_div(sum(x))}.
+}
+
 \section{avoid_zero_log}{
   \code{avoid_zero_log(a)} makes \var{a} safe for \code{log()}, using the same floor as
   \code{avoid_zero}, so \code{log(0)} is very small rather than \code{-Inf}.
@@ -88,6 +96,8 @@
 \section{normalize_vec}{
   Divide vector \var{a} by it's sum, i.e. so it now sums to 1.
   If vector is all-zero, return an all-zero vector instead.
+  It divides by \code{avoid_zero(sum(a))}, so a vector summing to less than ~0.01 will sum to
+  less than 1 afterwards.
 }
 
 \section{nvl}{
