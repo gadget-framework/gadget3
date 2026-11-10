@@ -8,6 +8,12 @@
 * g3_param_project_dlnorm() / g3_param_project_dnorm() / g3_param_project_ar1() / g3_param_project_logar1(): from_year_f / to_year_f to use the mean of existing values instead of lmean_f / mean_f / level_f / loglevel_f
 
 ## Breaking changes
+* avoid_zero() is now only used to clamp values to be positive. Divisions by totals use the new avoid_zero_div(), which is exact for any non-zero total, rather than inflating totals below ~0.01 towards avoid_zero()'s floor (log(2) / 1e3). Guards before log() use the new avoid_zero_log(), which is identical to avoid_zero(). This changes the nll of models where the floor was active, in:
+  * g3l_distribution_sumofsquares() / g3l_distribution_multivariate() / g3l_distribution_multinomial() totals, e.g. stratified (over = c('area', 'length')) sums of squares on survey fleets
+  * Converting consumed biomass to numbers (catch distributions in numbers, tagging, sparse samples), when mean weights are below ~0.01, e.g. small fish with weights in kg
+  * Mean weights when combining populations (ratio_add_pop()) and after growth, in length groups with numbers below ~0.01
+  * Overconsumption, spawning & recruitment scaling, CKMR, and survey index / sparse sample linear regression slopes
+  * normalize_vec() is unchanged, so out-of-range ages in initial conditions / renewal / otherfood are still (mostly) dropped
 * g3_param_project_ar1() / g3_param_project_logar1(): lastx_f removed, use from_year_f / to_year_f instead. lastx_f's nll used a different level in R & TMB, and included projected values.
   For g3_param_project_logar1(), the level is now the log of the arithmetic mean, not the mean of logs, as with g3_param_project_dlnorm()
 * g3_param_project_ar1(): Negative levels are no longer clamped to 0 when calculating nll

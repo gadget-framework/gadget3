@@ -21,12 +21,13 @@ g3_env$logspace_add <- g3_native(r = function(a,b) {
     pmax(a, b) + log1p(exp(pmin(a,b) - pmax(a, b)))
 }, cpp = list("logspace_add", "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
 
-# There are 2 variants of avoid_zero, for different purposes:
+# There are 3 variants of avoid_zero, for different purposes:
 # * avoid_zero(): Smoothly clamp (a) to be positive, e.g. negative growth becomes ~0,
 #   or a parameter we divide by stays positive. Values below ~0.01 are inflated,
 #   towards a floor of log(2) / 1e3 at 0.
 # * avoid_zero_log(): Make (a) safe for log(), i.e. log(0) becomes log(log(2) / 1e3).
 #   Currently identical to avoid_zero()
+# * avoid_zero_div(): Make a total safe to divide by, exact for all non-zero (a)
 # NB: We have to have avoid_zero in our namespace so CMD check doesn't complain about it's use
 #     in surveyindices_linreg(). Maybe g3_env should just go away and use the package
 #     namespace instead?
@@ -42,7 +43,8 @@ auto __fn__(X a) {
 # Now-redundant alias
 g3_env$avoid_zero_vec <- g3_env$avoid_zero
 
-# Make (a) safe for log(). A floor, so log(0) is very small, not -Inf
+# Make (a) safe for log(). A floor, rather than avoid_zero_div()'s 1, so log(0)
+# is very small, not 0
 g3_env$avoid_zero_log <- g3_native(r = function(a) {
     dif_pmax(a, 0.0, 1e3)
 }, cpp = '
@@ -52,7 +54,43 @@ auto __fn__(X a) {
 }
 ', depends = c("dif_pmax"))
 
+# Make (a) safe to divide by: 1 where (a) is exactly 0, otherwise (a) unchanged.
+# Unlike avoid_zero() there's no floor, so tiny totals aren't inflated, and the
+# result doesn't depend on model units. For non-negative (a) only, e.g. totals,
+# where a 0 total means the numerator is 0 too, so the 1 doesn't affect the result.
+# NB: The condition has to be on the divisor, not the result. TMB evaluates both
+#     branches of a CondExp, and a 0/0 in the unused branch gives a NaN gradient
+g3_env$avoid_zero_div <- g3_native(r = function(a) {
+    a + (a == 0)
+}, cpp = '
+// Scalar templates
+template<typename T, TYPE_IS_SCALAR(T)>
+T __fn__(T a) {
+    return CppAD::CondExpEq(a, (T)0.0, (T)1.0, a);
+}
+// templates for vector<Type>s & Eigen derived vectors
+template<typename Derived>
+vector<typename Derived::value_type> __fn__(const Eigen::DenseBase<Derived>& a) {
+    typedef typename Derived::value_type T;
+    vector<T> out(a.size());
+    for(int i = 0; i < a.size(); i++) out[i] = CppAD::CondExpEq(a[i], (T)0.0, (T)1.0, (T)a[i]);
+    return out;
+}
+// Templates for Eigen derived arrays
+template<typename Derived>
+array<typename Derived::value_type> __fn__(const Eigen::Map<Eigen::DenseBase<Derived>>& a) {
+    typedef typename Derived::value_type T;
+    array<T> out(a.size());
+    for(int i = 0; i < a.size(); i++) out[i] = CppAD::CondExpEq(a[i], (T)0.0, (T)1.0, (T)a[i]);
+    return out;
+}
+')
+
 # Divide a vector by it's sum, i.e. so it now sums to 1. If vec sums to 0, return 0
+# NB: Deliberately avoid_zero(), not avoid_zero_div(). This normalizes dnorm()
+#     length distributions, and the floor means an age whose distribution is mostly
+#     outside the stock's length range is (mostly) dropped, rather than piled into
+#     the edge length group. This depends on units, and needs fixing separately
 g3_env$normalize_vec <- g3_native(r = function (a) {
     a / avoid_zero(sum(a))
 }, cpp = '[](vector<Type> a) -> vector<Type> {
@@ -150,26 +188,26 @@ g3_env$as_numeric_vec <- g3_native(r = function (x) x, cpp = '[](vector<Type> x)
 
 # Sum (orig_vec) & (new_vec) according to ratio of (orig_amount) & (new_amount)
 g3_env$ratio_add_pop <- g3_native(r = function(orig_vec, orig_amount, new_vec, new_amount) {
-    (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount)
+    (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount)
 }, cpp = '
 template<typename T, TYPE_IS_SCALAR(T)>
 T __fn__(T orig_vec, T orig_amount, T new_vec, T new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 array<T> __fn__(array<T> orig_vec, array<T> orig_amount, array<T> new_vec, array<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
 }
 template<typename T, TYPE_IS_SCALAR(T), typename NVT, typename NAT>
 array<T> __fn__(array<T> orig_vec, array<T> orig_amount, NVT new_vec, NAT new_amount) {
     vector<T> new_amount2 = new_amount; // NB: Force to vector so we dont try to repeatedly use an Eigen derived vector
-    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero_div(orig_amount + new_amount);
 }
 /*
 template<typename T, TYPE_IS_SCALAR(T)>
 vector<T> __fn__(vector<T> orig_vec, vector<T> orig_amount, vector<T> new_vec, vector<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
-}*/', depends = c('avoid_zero'))
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
+}*/', depends = c('avoid_zero_div'))
 
 g3_env$nonconform_add <- g3_native(r = function (base_ar, extra_ar) {
     dim(extra_ar) <- NULL

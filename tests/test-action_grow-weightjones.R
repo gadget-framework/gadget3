@@ -66,10 +66,10 @@ ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__num, c("time"))), as.vec
     `2005-01` = 0, `2005-02` = 0,
     NULL ))), "dstart_pred_a__num: Fished to extinction, remains finite")
 ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__wgt, c("time"))), as.vector(c(
-    `2000-01` = 44000, `2000-02` = 43999.9999999995, `2001-01` = 39982.1098368574,
-    `2001-02` = 4704.465940942, `2002-01` = 22.6095830583, `2002-02` = 0.0085358984,
-    `2003-01` = 0.0001959993, `2003-02` = 1.5617e-05, `2004-01` = 4.261e-07,
-    `2004-02` = 3.91e-08, `2005-01` = 9e-10, `2005-02` = 1e-09,
+    # NB: Mean weights don't shrink as numbers do, length groups drop out as they're emptied by ageing
+    `2000-01` = 44000, `2000-02` = 44000, `2001-01` = 44000, `2001-02` = 40000,
+    `2002-01` = 36000, `2002-02` = 36000, `2003-01` = 32000, `2003-02` = 32000,
+    `2004-01` = 28000, `2004-02` = 28000, `2005-01` = 24000, `2005-02` = 24000,
     NULL ))), "dstart_pred_a__wgt: Fished to extinction, remains finite")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, g3_test_tmb = 2)

@@ -4,6 +4,8 @@ dist_prop <- function (var_name, over) {
     var_sym <- as.symbol(var_name)
     length_idx_sym <- as.symbol("default")
     total_var_name <- gsub('__x$', '__sstotal', var_name)
+    # NB: avoid_zero_div(), not avoid_zero(): avoid_zero()'s floor (~7e-4) inflates small
+    #     totals, e.g. a length group with little predicted survey catch
 
     if ('length' %in% over) {
         # Stratified sums of squares
@@ -11,13 +13,13 @@ dist_prop <- function (var_name, over) {
             x = call("stock_ss", var_sym, length = length_idx_sym),
             total = as.symbol(total_var_name),
             idx = as.symbol(gsub('__x$', '__length_idx', var_name))))
-        total_call <- substitute(avoid_zero(rowSums(x)), list(
+        total_call <- substitute(avoid_zero_div(rowSums(x)), list(
             x = call_append(call("stock_ssinv", var_sym), over[over != 'length'])))
     } else {
         out <- substitute(x / total, list(
             x = call("stock_ss", var_sym),
             total = as.symbol(total_var_name)))
-        total_call <- substitute(avoid_zero(sum(x)), list(
+        total_call <- substitute(avoid_zero_div(sum(x)), list(
             x = call_append(call("stock_ssinv", var_sym), over)))
     }
     out <- call_to_formula(out, as.environment(list()))
@@ -47,7 +49,7 @@ g3l_distribution_multinomial <- function (epsilon = 10) {
 
     likely <- substitute(
         -sum(data * log(dif_pmax(
-            dist / avoid_zero(sum(dist)),
+            dist / avoid_zero_div(sum(dist)),
             1 / (length(data) * epsilon),
             10000 ))), list(
                 data = quote(stock_ss(obsstock__x)),
@@ -85,11 +87,11 @@ g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NU
     N <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(modelstock__x, time =))) else ~stock_ss(modelstock__x, time = )
     I <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
 
-    avoid_zero <- g3_env$avoid_zero  # Quell CRAN warning
+    avoid_zero_div <- g3_env$avoid_zero_div  # Quell CRAN warning
     surveyindices_linreg <- g3_native(r = function (N, I, fixed_alpha, fixed_beta) {
         meanI <- mean(I)
         meanN <- mean(N)
-        beta <- if (is.nan(fixed_beta)) sum((I - meanI) * (N - meanN)) / avoid_zero(sum((N - meanN)**2)) else fixed_beta
+        beta <- if (is.nan(fixed_beta)) sum((I - meanI) * (N - meanN)) / avoid_zero_div(sum((N - meanN)**2)) else fixed_beta
         alpha <- if (is.nan(fixed_alpha)) meanI - beta * meanN else fixed_alpha
         return(c(alpha, beta))
     }, cpp = '[](vector<Type> N, vector<Type> I, Type fixed_alpha, Type fixed_beta) -> vector<Type> {
@@ -97,12 +99,12 @@ g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NU
 
         auto meanI = I.mean();
         auto meanN = N.mean();
-        auto beta = std::isnan(asDouble(fixed_beta)) ? ((I - meanI) * (N - meanN)).sum() / avoid_zero((pow(N - meanN, (Type)2)).sum()) : fixed_beta;
+        auto beta = std::isnan(asDouble(fixed_beta)) ? ((I - meanI) * (N - meanN)).sum() / avoid_zero_div((pow(N - meanN, (Type)2)).sum()) : fixed_beta;
         auto alpha = std::isnan(asDouble(fixed_alpha)) ? meanI - beta * meanN : fixed_alpha;
         out(0) = alpha;
         out(1) = beta;
         return out;
-    }', depends = c('avoid_zero'))
+    }', depends = c('avoid_zero_div'))
 
     modelstock__params <- g3_global_formula(f_substitute(
         # NB: If we're not going to compare, don't bother recalculating linear regression
@@ -289,7 +291,7 @@ g3l_distribution <- function (
                     end = NULL )[[obs_name]]
             } else {
                 collect_fs[[obs_name]] <- list(
-                    num = quote( stock_ss(predprey__cons) / avoid_zero(stock_ss(prey_stock__wgt)) ),
+                    num = quote( stock_ss(predprey__cons) / avoid_zero_div(stock_ss(prey_stock__wgt)) ),
                     wgt = quote( stock_ss(predprey__cons) ),
                     end = NULL )[[obs_name]]
             }

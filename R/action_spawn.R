@@ -143,7 +143,7 @@ g3a_spawn <- function(
                 stock_ss(stock__offspringnum) <- 0
             })
             g3_with(r := recruitment_r_f,
-                stock_with(stock, stock__offspringnum <- r * stock__offspringnum / avoid_zero(sum(stock__offspringnum))))
+                stock_with(stock, stock__offspringnum <- r * stock__offspringnum / avoid_zero_div(sum(stock__offspringnum))))
         })
 
         stock_iterate(stock, if (run_f) {
@@ -202,7 +202,7 @@ g3a_spawn <- function(
             debug_trace("Scale total spawned stock by total to spawn in cycle")
             # __offspringnum eqivalent to calcRecruitNumber()
             stock_with(parent_stock, stock_with(stock,
-                stock__spawnednum <- (stock__spawnednum / avoid_zero(sum(stock__spawnednum))) * sum(parent_stock__offspringnum) * output_ratio))
+                stock__spawnednum <- (stock__spawnednum / avoid_zero_div(sum(stock__spawnednum))) * sum(parent_stock__offspringnum) * output_ratio))
             stock_iterate(stock, if (run_f && renew_into_f && output_stock_cond) {
                 stock_ss(stock__spawnedwgt) <- (alpha_f) * stock__midlen ** (beta_f)
                 stock_combine_subpop(stock_ss(stock__num), stock_ss(stock__spawnednum))

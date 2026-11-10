@@ -7,6 +7,7 @@
 \alias{avoid_zero}
 \alias{avoid_zero_vec}
 \alias{avoid_zero_log}
+\alias{avoid_zero_div}
 \alias{bounded}
 \alias{bounded_vec}
 \alias{g3_matrix_vec}
@@ -50,7 +51,7 @@
   \preformatted{assert_msg(x > 0, "x must be positive")}
 }
 
-\section{avoid_zero / avoid_zero_log}{
+\section{avoid_zero / avoid_zero_log / avoid_zero_div}{
   \code{avoid_zero(a)} smoothly clamps \var{a} to be positive, so negative values become close to,
   but never, zero.
   Values below ~0.01 are inflated, towards a floor of \code{log(2) / 1e3} at zero.
@@ -59,6 +60,11 @@
 
   \code{avoid_zero_log(a)} makes \var{a} safe for \code{log()}, using the same floor as
   \code{avoid_zero}, so \code{log(0)} is very small rather than \code{-Inf}.
+
+  \code{avoid_zero_div(a)} makes a non-negative total safe to divide by.
+  Where \var{a} is exactly 0 it returns 1, otherwise \var{a} unchanged,
+  so small totals aren't inflated, and the result doesn't depend on model units.
+  Use it when the numerator is 0 whenever the total is, e.g. \code{x / avoid_zero_div(sum(x))}.
 }
 
 \section{bounded / bounded_vec}{

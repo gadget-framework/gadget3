@@ -76,6 +76,27 @@ auto avoid_zero(X a) {
 template<typename T, typename DefT> T intlookup_getdefault(std::map<int, T> lookup, int key, DefT def) {
             return lookup.count(key) > 0 ? lookup[key] : (T)def;
         }
+// Scalar templates
+template<typename T, TYPE_IS_SCALAR(T)>
+T avoid_zero_div(T a) {
+    return CppAD::CondExpEq(a, (T)0.0, (T)1.0, a);
+}
+// templates for vector<Type>s & Eigen derived vectors
+template<typename Derived>
+vector<typename Derived::value_type> avoid_zero_div(const Eigen::DenseBase<Derived>& a) {
+    typedef typename Derived::value_type T;
+    vector<T> out(a.size());
+    for(int i = 0; i < a.size(); i++) out[i] = CppAD::CondExpEq(a[i], (T)0.0, (T)1.0, (T)a[i]);
+    return out;
+}
+// Templates for Eigen derived arrays
+template<typename Derived>
+array<typename Derived::value_type> avoid_zero_div(const Eigen::Map<Eigen::DenseBase<Derived>>& a) {
+    typedef typename Derived::value_type T;
+    array<T> out(a.size());
+    for(int i = 0; i < a.size(); i++) out[i] = CppAD::CondExpEq(a[i], (T)0.0, (T)1.0, (T)a[i]);
+    return out;
+}
 template<typename X, typename Y>
 auto dif_pmin(X a, Y b, double scale) {
     return dif_pmax(a, b, -scale);
@@ -112,21 +133,21 @@ array<typename T::value_type> g3a_grow_vec_extrude(const Eigen::DenseBase<T>& ve
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 T ratio_add_pop(T orig_vec, T orig_amount, T new_vec, T new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 array<T> ratio_add_pop(array<T> orig_vec, array<T> orig_amount, array<T> new_vec, array<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
 }
 template<typename T, TYPE_IS_SCALAR(T), typename NVT, typename NAT>
 array<T> ratio_add_pop(array<T> orig_vec, array<T> orig_amount, NVT new_vec, NAT new_amount) {
     vector<T> new_amount2 = new_amount; // NB: Force to vector so we dont try to repeatedly use an Eigen derived vector
-    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero_div(orig_amount + new_amount);
 }
 /*
 template<typename T, TYPE_IS_SCALAR(T)>
 vector<T> ratio_add_pop(vector<T> orig_vec, vector<T> orig_amount, vector<T> new_vec, vector<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
 }*/
 template<typename T> std::map<int, T> intlookup_zip(vector<int> keys, vector<T> values) {
             std::map<int, T> lookup = {};
@@ -293,7 +314,7 @@ Type objective_function<Type>::operator() () {
     // Sum together all length group brackets for both length & weight
     array<Type> combined(total_lgs,2);
     combined.col(0) = growth_matrix.colwise().sum();
-    combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero(growth_matrix.colwise().sum()).array().transpose();
+    combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero_div(growth_matrix.colwise().sum()).array().transpose();
     return combined;
 };
     int cur_time = -1;
@@ -555,10 +576,10 @@ Type objective_function<Type>::operator() () {
         {
             // Calculate ling_imm overconsumption coefficient;
             // Apply overconsumption to ling_imm;
-            ling_imm__consratio = ling_imm__totalpredate / avoid_zero(ling_imm__num*ling_imm__wgt);
+            ling_imm__consratio = ling_imm__totalpredate / avoid_zero_div(ling_imm__num*ling_imm__wgt);
             ling_imm__consratio = dif_pmin(ling_imm__consratio, (double)(0.95), (double)(1000));
             ling_imm__overconsumption = (ling_imm__totalpredate).sum();
-            ling_imm__consconv = (double)(1) / avoid_zero(ling_imm__totalpredate);
+            ling_imm__consconv = (double)(1) / avoid_zero_div(ling_imm__totalpredate);
             ling_imm__totalpredate = (ling_imm__num*ling_imm__wgt)*ling_imm__consratio;
             ling_imm__overconsumption -= (ling_imm__totalpredate).sum();
             ling_imm__consconv *= ling_imm__totalpredate;
@@ -567,10 +588,10 @@ Type objective_function<Type>::operator() () {
         {
             // Calculate ling_mat overconsumption coefficient;
             // Apply overconsumption to ling_mat;
-            ling_mat__consratio = ling_mat__totalpredate / avoid_zero(ling_mat__num*ling_mat__wgt);
+            ling_mat__consratio = ling_mat__totalpredate / avoid_zero_div(ling_mat__num*ling_mat__wgt);
             ling_mat__consratio = dif_pmin(ling_mat__consratio, (double)(0.95), (double)(1000));
             ling_mat__overconsumption = (ling_mat__totalpredate).sum();
-            ling_mat__consconv = (double)(1) / avoid_zero(ling_mat__totalpredate);
+            ling_mat__consconv = (double)(1) / avoid_zero_div(ling_mat__totalpredate);
             ling_mat__totalpredate = (ling_mat__num*ling_mat__wgt)*ling_mat__consratio;
             ling_mat__overconsumption -= (ling_mat__totalpredate).sum();
             ling_mat__consconv *= ling_mat__totalpredate;
@@ -821,7 +842,7 @@ Type objective_function<Type>::operator() () {
 
                         {
                             // Convert ling_imm_igfs to num;
-                            cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx) += (ling_imm_igfs__cons.col(ling_imm__area_idx).col(ling_imm__age_idx) / avoid_zero(ling_imm__wgt.col(ling_imm__area_idx).col(ling_imm__age_idx)));
+                            cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx) += (ling_imm_igfs__cons.col(ling_imm__area_idx).col(ling_imm__age_idx) / avoid_zero_div(ling_imm__wgt.col(ling_imm__area_idx).col(ling_imm__age_idx)));
                         }
                     }
                 }
@@ -842,7 +863,7 @@ Type objective_function<Type>::operator() () {
 
                         {
                             // Convert ling_mat_igfs to num;
-                            cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx) += (ling_mat_igfs__cons.col(ling_mat__area_idx).col(ling_mat__age_idx) / avoid_zero(ling_mat__wgt.col(ling_mat__area_idx).col(ling_mat__age_idx)));
+                            cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx) += (ling_mat_igfs__cons.col(ling_mat__area_idx).col(ling_mat__age_idx) / avoid_zero_div(ling_mat__wgt.col(ling_mat__area_idx).col(ling_mat__age_idx)));
                         }
                     }
                 }
@@ -856,7 +877,7 @@ Type objective_function<Type>::operator() () {
 
                     auto cdist_sumofsquares_ldist_lln_model__area_idx = 0;
 
-                    auto cdist_sumofsquares_ldist_lln_model__sstotal = avoid_zero((cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx)).sum());
+                    auto cdist_sumofsquares_ldist_lln_model__sstotal = avoid_zero_div((cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx)).sum());
 
                     if ( area == cdist_sumofsquares_ldist_lln_obs__area ) {
                         auto cdist_sumofsquares_ldist_lln_obs__area_idx = 0;
@@ -864,7 +885,7 @@ Type objective_function<Type>::operator() () {
                         auto cdist_sumofsquares_ldist_lln_obs__time_idx = intlookup_getdefault(cdist_sumofsquares_ldist_lln_obs__times, (cur_year*100 + cur_step), -1) - 1;
 
                         if ( cdist_sumofsquares_ldist_lln_obs__time_idx >= 0 ) {
-                            auto cdist_sumofsquares_ldist_lln_obs__sstotal = avoid_zero((cdist_sumofsquares_ldist_lln_obs__num.col(cdist_sumofsquares_ldist_lln_obs__area_idx).col(cdist_sumofsquares_ldist_lln_obs__time_idx)).sum());
+                            auto cdist_sumofsquares_ldist_lln_obs__sstotal = avoid_zero_div((cdist_sumofsquares_ldist_lln_obs__num.col(cdist_sumofsquares_ldist_lln_obs__area_idx).col(cdist_sumofsquares_ldist_lln_obs__time_idx)).sum());
 
                             auto cur_cdist_nll = (((((cdist_sumofsquares_ldist_lln_model__num.col(cdist_sumofsquares_ldist_lln_model__area_idx) / cdist_sumofsquares_ldist_lln_model__sstotal) - (cdist_sumofsquares_ldist_lln_obs__num.col(cdist_sumofsquares_ldist_lln_obs__area_idx).col(cdist_sumofsquares_ldist_lln_obs__time_idx) / cdist_sumofsquares_ldist_lln_obs__sstotal))).pow((double)(2)))).sum();
 

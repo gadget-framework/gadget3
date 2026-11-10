@@ -132,21 +132,9 @@ ok(ut_cmp_equal(round(diff(colSums(r$hist_fish_mat__wgt[,8,])), 1)[seq(1, 31, by
     "1993-02" = 0,
     "1994-02" = 0,
     "1995-02" = 0 )), "r$hist_fish_mat__wgt[,8,]: No weightloss outside spawning steps")
-ok(ut_cmp_equal(round(diff(colSums(r$hist_fish_mat__wgt[,8,])), 1)[seq(2, 30, by = 2)], c(
-    "1981-01" = -0.4,
-    "1982-01" = -0.5,
-    "1983-01" = -0.5,
-    "1984-01" = -0.5,
-    "1985-01" = -0.4,
-    "1986-01" = -0.3,
-    "1987-01" = -0.2,
-    "1988-01" = -0.4,
-    "1989-01" = -0.4,
-    "1990-01" = -0.4,
-    "1991-01" = -0.4,
-    "1992-01" = -0.4,
-    "1993-01" = -0.4,
-    "1994-01" = -0.4,
-    "1995-01" = -0.4 )), "r$hist_fish_mat__wgt[,8,]: Total weight loss roughly 0.4 (first lengthgroup not spawning, half of remaining 4 spawning)")
+ok(ut_cmp_equal(
+    round(diff(colSums(r$hist_fish_mat__wgt[,8,])), 6)[seq(2, 30, by = 2)],
+    structure(rep(-0.5, 15), names = paste0(1981:1995, "-01")) ),
+    "r$hist_fish_mat__wgt[,8,]: Total weight loss 0.5 every year (0.1 in each of the 5 lengthgroups)")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
