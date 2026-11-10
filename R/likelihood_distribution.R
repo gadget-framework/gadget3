@@ -82,8 +82,8 @@ g3l_distribution_multivariate <- function (rho_f, sigma_f, over = c('area')) {
 g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NULL) {
     stopifnot(fit == 'linear' || fit == 'log')
 
-    N <- if(fit == 'log') ~log(avoid_zero(stock_ss(modelstock__x, time =))) else ~stock_ss(modelstock__x, time = )
-    I <- if(fit == 'log') ~log(avoid_zero(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
+    N <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(modelstock__x, time =))) else ~stock_ss(modelstock__x, time = )
+    I <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
 
     avoid_zero <- g3_env$avoid_zero  # Quell CRAN warning
     surveyindices_linreg <- g3_native(r = function (N, I, fixed_alpha, fixed_beta) {

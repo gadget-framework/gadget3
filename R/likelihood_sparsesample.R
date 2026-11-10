@@ -82,8 +82,8 @@ g3l_sparsesample_linreg <- function (
         intercept = NULL ) {
     fit <- match.arg(fit)
 
-    N <- if(fit == 'log') ~log(avoid_zero_vec(nllstock__model_sum/nllstock__model_n)) else ~nllstock__model_sum/nllstock__model_n
-    I <- if(fit == 'log') ~log(avoid_zero_vec(nllstock__obs_mean)) else ~nllstock__obs_mean
+    N <- if(fit == 'log') ~log(avoid_zero_log(nllstock__model_sum/nllstock__model_n)) else ~nllstock__model_sum/nllstock__model_n
+    I <- if(fit == 'log') ~log(avoid_zero_log(nllstock__obs_mean)) else ~nllstock__obs_mean
 
     nllstock__nll <- c(nll = 0.0, intercept = 0.0, slope = 0.0)
     regression_linear <- regression_linear  # Make sure regression_linear is in environment

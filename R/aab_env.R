@@ -21,6 +21,12 @@ g3_env$logspace_add <- g3_native(r = function(a,b) {
     pmax(a, b) + log1p(exp(pmin(a,b) - pmax(a, b)))
 }, cpp = list("logspace_add", "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
 
+# There are 2 variants of avoid_zero, for different purposes:
+# * avoid_zero(): Smoothly clamp (a) to be positive, e.g. negative growth becomes ~0,
+#   or a parameter we divide by stays positive. Values below ~0.01 are inflated,
+#   towards a floor of log(2) / 1e3 at 0.
+# * avoid_zero_log(): Make (a) safe for log(), i.e. log(0) becomes log(log(2) / 1e3).
+#   Currently identical to avoid_zero()
 # NB: We have to have avoid_zero in our namespace so CMD check doesn't complain about it's use
 #     in surveyindices_linreg(). Maybe g3_env should just go away and use the package
 #     namespace instead?
@@ -35,6 +41,16 @@ auto __fn__(X a) {
 
 # Now-redundant alias
 g3_env$avoid_zero_vec <- g3_env$avoid_zero
+
+# Make (a) safe for log(). A floor, so log(0) is very small, not -Inf
+g3_env$avoid_zero_log <- g3_native(r = function(a) {
+    dif_pmax(a, 0.0, 1e3)
+}, cpp = '
+template<typename X>
+auto __fn__(X a) {
+    return dif_pmax(a, 0.0, 1e3);
+}
+', depends = c("dif_pmax"))
 
 # Divide a vector by it's sum, i.e. so it now sums to 1. If vec sums to 0, return 0
 g3_env$normalize_vec <- g3_native(r = function (a) {
