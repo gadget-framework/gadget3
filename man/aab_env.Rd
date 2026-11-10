@@ -6,6 +6,7 @@
 \alias{assert_msg}
 \alias{avoid_zero}
 \alias{avoid_zero_vec}
+\alias{avoid_zero_log}
 \alias{bounded}
 \alias{bounded_vec}
 \alias{g3_matrix_vec}
@@ -50,8 +51,18 @@
 }
 
 \section{avoid_zero}{
-  Adds small value to input to ensure output is never zero
+  \code{avoid_zero(a)} smoothly clamps \var{a} to be positive, so negative values become close to,
+  but never, zero.
+  Values below ~0.01 are inflated, towards a floor of \code{log(2) / 1e3} at zero.
+  Use it for values that shouldn't go negative, e.g. growth increments, or parameters used as divisors.
   \code{avoid_zero_vec} is identical to \code{avoid_zero}, and is only present for backward compatibility.
+}
+
+\section{avoid_zero_log}{
+  \code{avoid_zero_log(a)} makes a model value \var{a} safe for \code{log()}, so \code{log(0)} is
+  very small rather than \code{-Inf}, and the gradient stays finite.
+  It smoothly clamps \var{a} as \code{avoid_zero} does, but towards a floor of \code{log(2) / 1e10},
+  so only values below ~1e-10 are affected, and a log-scale fit doesn't depend on model units.
 }
 
 \section{bounded / bounded_vec}{

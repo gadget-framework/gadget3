@@ -159,6 +159,7 @@ ok_group("g3l_distribution_surveyindices_log: Observations of 0 ignored, result 
     ok(is.finite(as.vector(r)), "nll: Finite with an observation of 0")
 
     ok(ut_cmp_equal(sum(nll_of(si_model(1e-6))), sum(nll_of(m))), "nll: Observations in different units (x 1e-6) give the same result")
+    ok(ut_cmp_equal(sum(nll_of(m, init_scale = 1e-6)), sum(nll_of(m))), "nll: Model in different units (x 1e-6) gives the same result")
 
     gadget3:::ut_tmb_r_compare2(m$fn, m$cpp, params)
     if (nzchar(Sys.getenv('G3_TEST_TMB'))) {

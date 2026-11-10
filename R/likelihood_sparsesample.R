@@ -83,7 +83,7 @@ g3l_sparsesample_linreg <- function (
     fit <- match.arg(fit)
 
     # NB: Observations use log() directly, as g3l_distribution_surveyindices()
-    N <- if(fit == 'log') ~log(avoid_zero_vec(nllstock__model_sum/nllstock__model_n)) else ~nllstock__model_sum/nllstock__model_n
+    N <- if(fit == 'log') ~log(avoid_zero_log(nllstock__model_sum/nllstock__model_n)) else ~nllstock__model_sum/nllstock__model_n
     I <- if(fit == 'log') ~log(nllstock__obs_mean) else ~nllstock__obs_mean
 
     nllstock__nll <- c(nll = 0.0, intercept = 0.0, slope = 0.0)

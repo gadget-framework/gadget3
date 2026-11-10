@@ -108,7 +108,7 @@ g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NU
     # NB: Observations use log() directly. They're constant, so need no guarding, and
     #     an observation of 0 gives -Inf, which regression_linear() also ignores. A
     #     floor would fit them against a value that depends on the units of the data
-    N <- if(fit == 'log') ~log(avoid_zero(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
+    N <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
     I <- if(fit == 'log') ~log(stock_ss(obsstock__x, time =)) else ~stock_ss(obsstock__x, time = )
 
     avoid_zero <- g3_env$avoid_zero  # Quell CRAN warning
