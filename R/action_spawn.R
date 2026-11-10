@@ -143,7 +143,7 @@ g3a_spawn <- function(
                 stock_ss(stock__offspringnum) <- 0
             })
             g3_with(r := recruitment_r_f,
-                stock_with(stock, stock__offspringnum <- r * stock__offspringnum / avoid_zero(sum(stock__offspringnum))))
+                stock_with(stock, stock__offspringnum <- r * stock__offspringnum / avoid_zero_div(sum(stock__offspringnum))))
         })
 
         stock_iterate(stock, if (run_f) {
