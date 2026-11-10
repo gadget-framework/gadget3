@@ -36,6 +36,24 @@ actions <- c(actions, ~{
 })
 expecteds$normalize_vec_all_zero_out <- rep(0, 10)
 
+# normalize_vec / normalize_vec_avz with a small total
+normalize_vec_small_inp <- c(1, 2, 3, 4) * 1e-5
+normalize_vec_small_out <- rep(NA, 4)
+normalize_vec_avz_small_out <- rep(NA, 4)
+normalize_vec_avz_all_zero_out <- rep(NA, 10)
+actions <- c(actions, ~{
+    comment("normalize_vec small")
+    normalize_vec_small_out <- normalize_vec(normalize_vec_small_inp)
+    REPORT(normalize_vec_small_out)
+    normalize_vec_avz_small_out <- normalize_vec_avz(normalize_vec_small_inp)
+    REPORT(normalize_vec_avz_small_out)
+    normalize_vec_avz_all_zero_out <- normalize_vec_avz(normalize_vec_all_zero_inp)
+    REPORT(normalize_vec_avz_all_zero_out)
+})
+expecteds$normalize_vec_small_out <- c(1, 2, 3, 4) / 10
+expecteds$normalize_vec_avz_small_out <- normalize_vec_small_inp / g3_env$avoid_zero(sum(normalize_vec_small_inp))
+expecteds$normalize_vec_avz_all_zero_out <- rep(0, 10)
+
 # ratio_add_pop()
 ratio_add_pop_inp_orig_ar <- as.array(runif(10) * 100)
 ratio_add_pop_inp_orig_amount <- as.array(floor(runif(10) * 10))

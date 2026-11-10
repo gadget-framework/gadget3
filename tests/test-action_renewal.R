@@ -125,7 +125,7 @@ ok_group('g3a_initialconditions_normalparam:age_offset', {
         mean_f = quote(m_f),
         stddev_f = quote(stddev)))
     ok(gadget3:::ut_cmp_code(out_f, quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             m_f,
             avoid_zero(stddev) ))
@@ -136,7 +136,7 @@ ok_group('g3a_initialconditions_normalparam:age_offset', {
         mean_f = quote(m_f + age - 4),
         stddev_f = quote(stddev)))
     ok(gadget3:::ut_cmp_code(out_f, quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (m_f + (age - cur_step_size) - 4),
             avoid_zero(stddev) ))
@@ -148,7 +148,7 @@ ok_group('g3a_initialconditions_normalparam:age_offset', {
         age_offset = 99,
         stddev_f = quote(stddev)))
     ok(gadget3:::ut_cmp_code(out_f, quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (m_f + (age - 99) - 4),
             avoid_zero(stddev) ))
@@ -160,7 +160,7 @@ ok_group('g3a_initialconditions_normalparam:age_offset', {
         age_offset = NULL,
         stddev_f = quote(stddev)))
     ok(gadget3:::ut_cmp_code(out_f, quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (m_f + age - 4),
             avoid_zero(stddev) ))
@@ -170,7 +170,7 @@ ok_group('g3a_initialconditions_normalparam:age_offset', {
         fish,
         mean_f = quote(m_f + age)))
     ok(gadget3:::ut_cmp_code(out_f, quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (m_f + (age - cur_step_size)),
             avoid_zero(((m_f + (age - cur_step_size)) * g3_param("fish.lencv", value = 0.1, optimise = FALSE, source = "g3a_initialconditions_normalparam") ))))
@@ -187,14 +187,14 @@ ok_group('g3a_initialconditions_cv', {
     fish <- g3s_age(g3_stock('fish', seq(20, 156, 4)), 3, 10)
 
     ok(gadget3:::ut_cmp_code(extract_dnorm(g3a_initialconditions_normalparam(fish)), quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (g3_param("fish.Linf", value = 1, source = "g3a_renewal_vonb_t0") * (1 - exp(-1 * g3_param("fish.K", value = 1, source = "g3a_renewal_vonb_t0") * ((age - cur_step_size) - g3_param("fish.t0", source = "g3a_renewal_vonb_t0"))))),
             avoid_zero(g3_param("fish.init.sd", value = 10, source = "g3a_initialconditions_normalparam")) ))
     )), "g3a_initialconditions_normalparam default")
 
     ok(gadget3:::ut_cmp_code(extract_dnorm(g3a_initialconditions_normalcv(fish)), quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (g3_param("fish.Linf", value = 1, source = "g3a_renewal_vonb_t0") * (1 - exp(-1 * g3_param("fish.K", value = 1, source = "g3a_renewal_vonb_t0") * ((age - cur_step_size) - g3_param("fish.t0", source = "g3a_renewal_vonb_t0"))))),
             avoid_zero(((g3_param("fish.Linf", value = 1, source = "g3a_renewal_vonb_t0") * (1 - exp(-1 * g3_param("fish.K", value = 1, source = "g3a_renewal_vonb_t0") * ((age - cur_step_size) - g3_param("fish.t0", source = "g3a_renewal_vonb_t0")))))
@@ -203,7 +203,7 @@ ok_group('g3a_initialconditions_cv', {
     )), "g3a_initialconditions_normalcv default")
 
     ok(gadget3:::ut_cmp_code(extract_dnorm(g3a_renewal_normalcv(fish)), quote(
-        normalize_vec(dnorm(
+        normalize_vec_avz(dnorm(
             fish__midlen,
             (g3_param("fish.Linf", value = 1, source = "g3a_renewal_vonb_t0") * (1 - exp(-1 * g3_param("fish.K", value = 1, source = "g3a_renewal_vonb_t0") * (age - g3_param("fish.t0", source = "g3a_renewal_vonb_t0"))))),
             avoid_zero(((g3_param("fish.Linf", value = 1, source = "g3a_renewal_vonb_t0") * (1 - exp(-1 * g3_param("fish.K", value = 1, source = "g3a_renewal_vonb_t0") * (age - g3_param("fish.t0", source = "g3a_renewal_vonb_t0")))))

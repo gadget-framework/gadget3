@@ -87,11 +87,19 @@ array<typename Derived::value_type> __fn__(const Eigen::Map<Eigen::DenseBase<Der
 ')
 
 # Divide a vector by it's sum, i.e. so it now sums to 1. If vec sums to 0, return 0
-# NB: Deliberately avoid_zero(), not avoid_zero_div(). This normalizes dnorm()
-#     length distributions, and the floor means an age whose distribution is mostly
-#     outside the stock's length range is (mostly) dropped, rather than piled into
-#     the edge length group. This depends on units, and needs fixing separately
 g3_env$normalize_vec <- g3_native(r = function (a) {
+    a / avoid_zero_div(sum(a))
+}, cpp = '[](vector<Type> a) -> vector<Type> {
+    return a / avoid_zero_div(a.sum());
+}', depends = c("avoid_zero_div"))
+
+# normalize_vec(), but dividing by avoid_zero(sum), so a vector summing to less
+# than ~0.01 sums to less than 1 after normalizing.
+# NB: Used by g3a_renewal_len_dnorm(), where the floor means an age whose length
+#     distribution is mostly outside the stock's length range is (mostly) dropped,
+#     rather than piled into the edge length group. This depends on units, and
+#     should be replaced by integrating over each length group
+g3_env$normalize_vec_avz <- g3_native(r = function (a) {
     a / avoid_zero(sum(a))
 }, cpp = '[](vector<Type> a) -> vector<Type> {
     return a / avoid_zero(a.sum());

@@ -14,6 +14,7 @@
 \alias{lgamma_vec}
 \alias{logspace_add}
 \alias{normalize_vec}
+\alias{normalize_vec_avz}
 \alias{nvl}
 \alias{print_array}
 \alias{ratio_add_pop}
@@ -89,9 +90,14 @@
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
 }
 
-\section{normalize_vec}{
+\section{normalize_vec / normalize_vec_avz}{
   Divide vector \var{a} by it's sum, i.e. so it now sums to 1.
   If vector is all-zero, return an all-zero vector instead.
+
+  \code{normalize_vec_avz} divides by \code{avoid_zero(sum(a))} instead, so a vector summing to less
+  than ~0.01 will sum to less than 1 afterwards.
+  \code{\link{g3a_renewal_len_dnorm}} uses this, so that an age whose length distribution is mostly
+  outside the stock's length range is mostly dropped, rather than piled into the edge length group.
 }
 
 \section{nvl}{

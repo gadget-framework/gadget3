@@ -63,7 +63,8 @@ g3a_renewal_len_dnorm <- function(
     g3_formula(
         quote( ren_dnorm * 10000 * factor ),
         ren_dnorm = f_substitute(
-            quote( normalize_vec(dnorm(stock__midlen, mean_f, avoid_zero(stddev_f))) ),
+            # NB: normalize_vec_avz(), so ages mostly outside the length range are (mostly) dropped
+            quote( normalize_vec_avz(dnorm(stock__midlen, mean_f, avoid_zero(stddev_f))) ),
             list(mean_f = mean_f, stddev_f = stddev_f) ),
         factor = factor_f)
 }

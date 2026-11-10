@@ -13,7 +13,7 @@
   * Converting consumed biomass to numbers (catch distributions in numbers, tagging, sparse samples), when mean weights are below ~0.01, e.g. small fish with weights in kg
   * Mean weights when combining populations (ratio_add_pop()) and after growth, in length groups with numbers below ~0.01
   * Overconsumption, spawning & recruitment scaling, CKMR, and survey index / sparse sample linear regression slopes
-  * normalize_vec() is unchanged, so out-of-range ages in initial conditions / renewal / otherfood are still (mostly) dropped
+  * normalize_vec(), when used directly in formulas. g3a_renewal_len_dnorm() (used by initial conditions, renewal & otherfood) uses the new normalize_vec_avz() instead, which keeps the old behaviour, so ages mostly outside the stock's length range are still (mostly) dropped
 * g3_param_project_ar1() / g3_param_project_logar1(): lastx_f removed, use from_year_f / to_year_f instead. lastx_f's nll used a different level in R & TMB, and included projected values.
   For g3_param_project_logar1(), the level is now the log of the arithmetic mean, not the mean of logs, as with g3_param_project_dlnorm()
 * g3_param_project_ar1(): Negative levels are no longer clamped to 0 when calculating nll
