@@ -105,8 +105,8 @@ g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NU
     # NB: stock_ss(..., time = ) means we keep the time dimension, and have a vector of model time for each area
     #     The model array is NaN for time points the model didn't reach (e.g. removed by retro_years),
     #     which regression_linear() ignores
-    N <- if(fit == 'log') ~log(avoid_zero(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
-    I <- if(fit == 'log') ~log(avoid_zero(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
+    N <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
+    I <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
 
     avoid_zero <- g3_env$avoid_zero  # Quell CRAN warning
     regression_linear <- regression_linear  # Make sure regression_linear is in environment
