@@ -1,5 +1,8 @@
 # gadget3 1.1-0-999:
 
+## New features
+* g3l_distribution_surveyindices_*(): Report __regression, the nll, intercept & slope for each combination of the model array's dimensions (e.g. age), as __params only has the final one #55
+
 ## Bug fixes
 * g3l_distribution_surveyindices_*(): Survey indices were ignored when retro_years > 0, now fitted to the time points the model reaches #55
 * g3l_distribution_surveyindices_*(): With report = FALSE, survey indices were only fitted to the final time point
@@ -7,6 +10,10 @@
 ## Breaking changes
 * g3l_distribution_surveyindices_*(): nll is added once the model has finished, rather than at the final data point. Model arrays are NaN for time points the model doesn't reach
 * g3l_catchdistribution() / g3l_abundancedistribution(): Reported model arrays are NaN for time points the model doesn't reach (e.g. removed by retro_years), rather than 0
+
+## Deprecated outputs
+These outputs are still reported, but will be removed in a future version.
+* g3l_distribution_surveyindices_*(): __params is redundant, use __regression instead. __regression has the intercept & slope for each combination of the model array's dimensions, whereas __params has the last one fitted
 
 # gadget3 1.1-0:
 

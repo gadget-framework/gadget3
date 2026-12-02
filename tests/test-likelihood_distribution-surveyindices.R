@@ -65,7 +65,11 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
         age_nll <- sum((alpha + 1.8 * N - I)**2)
         exp_nll <- exp_nll + age_nll
 
-        # NB:  __params is a bit broken from a reporting perspective. Should be giving all params, not just the final
+        ok(ut_cmp_equal(
+            attr(r, 'adist_surveyindices_linear_adist_model__regression')[, paste0('age', age)],
+            c(nll = age_nll, intercept = alpha, slope = 1.8)), paste0("__regression: Linear regression matches expected for age ", age))
+
+        # NB: __params is the final regression, __regression has all of them
         if (age == max(obsdata$age)) ok(ut_cmp_equal(
             attr(r, 'adist_surveyindices_linear_adist_model__params'),
             c(intercept = alpha, slope = 1.8)), "__params: Linear regression matches expected")

@@ -372,7 +372,17 @@ g3l_distribution <- function (
     if (is_regression) {
         # function_f is a regression_linear() over the time series, so compare once the model has finished,
         # as g3l_sparsesample(). Time points the model didn't reach are NaN, so are left out of the regression
-        # NB: intercept & slope of the final combination of the model array's dimensions
+        # Regression results for each combination of the model array's dimensions, bar length & time
+        # (which the regression is over): (nll, intercept, slope)
+        regstock <- modelstock
+        cell_dims <- setdiff(names(modelstock$dim), c('length', 'time'))
+        regstock$dim <- c(list(regression = 3L), modelstock$dim[cell_dims])
+        regstock$dimnames <- c(list(regression = c('nll', 'intercept', 'slope')), modelstock$dimnames[cell_dims])
+        regstock$iter_ss <- c(list(regression = quote(stop("regression should be specified"))), modelstock$iter_ss[cell_dims])
+        regstock$with <- modelstock$with[cell_dims]
+        regstock__regression <- g3_stock_instance(regstock, 0, desc = paste0(nll_name, " regression nll, intercept & slope"))
+        # NB: intercept & slope of the final combination, as g3_fit() expects
+        # Deprecated: Redundant now regstock__regression is reported, remove in a future version (see NEWS.md)
         modelstock__params <- c(intercept = 0.0, slope = 0.0)
 
         regression_f <- f_substitute(~{
@@ -380,6 +390,7 @@ g3l_distribution <- function (
             if (weight > 0 && cur_time > total_steps) {
                 stock_iterate(modelstock, stock_intersect(obsstock, g3_with(
                     cur_regression := function_f, {
+                    stock_with(regstock, stock_ss(regstock__regression, regression = ) <- cur_regression)
                     modelstock__params[[1]] <- cur_regression[[2]]
                     modelstock__params[[2]] <- cur_regression[[3]]
                     nll <- nll + (weight) * cur_regression[[1]]
@@ -455,6 +466,11 @@ g3l_distribution <- function (
                 "modelstock__params",
                 modelstock__params,
                 stock = modelstock,
+                out_prefix = NULL ),
+            g3a_report_var(
+                "regstock__regression",
+                regstock__regression,
+                stock = regstock,
                 out_prefix = NULL )),
         list(
             g3a_report_var(

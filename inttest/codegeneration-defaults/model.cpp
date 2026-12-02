@@ -352,6 +352,7 @@ Type objective_function<Type>::operator() () {
     int adist_surveyindices_log_acoustic_dist_obs__area = 1;
     array<Type> adist_surveyindices_log_acoustic_dist_model__wgt(1,11,1); adist_surveyindices_log_acoustic_dist_model__wgt.setConstant(NAN);
     DATA_ARRAY(adist_surveyindices_log_acoustic_dist_obs__wgt)
+    array<Type> adist_surveyindices_log_acoustic_dist_model__regression(3,1); adist_surveyindices_log_acoustic_dist_model__regression.setZero();
     vector<Type> adist_surveyindices_log_acoustic_dist_model__params(2); adist_surveyindices_log_acoustic_dist_model__params.setZero();
     Type nll = (double)(0);
     array<Type> nll_adist_surveyindices_log_acoustic_dist__wgt(as_integer(total_steps + 1)); nll_adist_surveyindices_log_acoustic_dist__wgt.setZero();
@@ -451,6 +452,7 @@ Type objective_function<Type>::operator() () {
                     auto cur_regression = regression_linear(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx))), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt.col(adist_surveyindices_log_acoustic_dist_obs__area_idx))), NAN, (double)(1));
 
                     {
+                        adist_surveyindices_log_acoustic_dist_model__regression.col(adist_surveyindices_log_acoustic_dist_model__area_idx) = cur_regression;
                         adist_surveyindices_log_acoustic_dist_model__params ( 0 ) = cur_regression ( 1 );
                         adist_surveyindices_log_acoustic_dist_model__params ( 1 ) = cur_regression ( 2 );
                         nll += adist_surveyindices_log_acoustic_dist_weight*cur_regression ( 0 );
@@ -472,6 +474,9 @@ Type objective_function<Type>::operator() () {
         }
         if ( reporting_enabled > 0 && cur_time > total_steps ) {
             REPORT(adist_surveyindices_log_acoustic_dist_model__params);
+        }
+        if ( reporting_enabled > 0 && cur_time > total_steps ) {
+            REPORT(adist_surveyindices_log_acoustic_dist_model__regression);
         }
         if ( reporting_enabled > 0 && cur_time > total_steps ) {
             REPORT(adist_surveyindices_log_acoustic_dist_model__wgt);

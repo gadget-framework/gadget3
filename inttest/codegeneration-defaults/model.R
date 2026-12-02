@@ -228,6 +228,7 @@ structure(function (param = parameter_template)
     adist_surveyindices_log_acoustic_dist_model__area <- 1L
     adist_surveyindices_log_acoustic_dist_obs__area <- 1L
     adist_surveyindices_log_acoustic_dist_model__wgt <- array(NaN, dim = c(length = 1L, time = 11L, area = 1L), dimnames = list(length = "0:Inf", time = c("1990", "1991", "1992", "1993", "1994", "1995", "1996", "1997", "1998", "1999", "2000"), area = "all"))
+    adist_surveyindices_log_acoustic_dist_model__regression <- array(0, dim = c(regression = 3L, area = 1L), dimnames = list(regression = c("nll", "intercept", "slope"), area = "all"))
     nll <- 0
     nll_adist_surveyindices_log_acoustic_dist__wgt <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
     nll_adist_surveyindices_log_acoustic_dist__weight <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
@@ -324,6 +325,7 @@ structure(function (param = parameter_template)
                   adist_surveyindices_log_acoustic_dist_obs__area_idx <- (1L)
                   cur_regression <- regression_linear(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt[, , adist_surveyindices_log_acoustic_dist_model__area_idx])), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt[, , adist_surveyindices_log_acoustic_dist_obs__area_idx])), NaN, 1)
                   {
+                    adist_surveyindices_log_acoustic_dist_model__regression[, adist_surveyindices_log_acoustic_dist_model__area_idx] <- cur_regression
                     adist_surveyindices_log_acoustic_dist_model__params[[1]] <- cur_regression[[2]]
                     adist_surveyindices_log_acoustic_dist_model__params[[2]] <- cur_regression[[3]]
                     nll <- nll + param[["adist_surveyindices_log_acoustic_dist_weight"]] * cur_regression[[1]]
@@ -343,6 +345,8 @@ structure(function (param = parameter_template)
         }
         if (reporting_enabled > 0L && cur_time > total_steps) 
             REPORT(adist_surveyindices_log_acoustic_dist_model__params)
+        if (reporting_enabled > 0L && cur_time > total_steps) 
+            REPORT(adist_surveyindices_log_acoustic_dist_model__regression)
         if (reporting_enabled > 0L && cur_time > total_steps) 
             REPORT(adist_surveyindices_log_acoustic_dist_model__wgt)
         if (reporting_enabled > 0L && cur_time > total_steps) 
