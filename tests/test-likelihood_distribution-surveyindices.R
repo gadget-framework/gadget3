@@ -36,26 +36,38 @@ actions <- c(actions, list(g3a_report_detail(actions)))
 model_fn <- g3_to_r(actions)
 model_cpp <- g3_to_tmb(actions)
 
-params <- attr(model_fn, 'parameter_template')
-params['report_detail'] <- 1
+for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
+    params <- attr(model_fn, 'parameter_template')
+    params['report_detail'] <- 1
+    params['retro_years'] <- retro_years
 
-r <- model_fn(params)
-modeldata <- attr(r, 'prey_a__num')
+    r <- model_fn(params)
+    # Years the model reaches, the rest are removed by retro_years
+    reached <- 2000:2005 <= 2005 - retro_years
 
-exp_nll <- 0
-for (age in unique(obsdata$age)) {
-    ok_group(paste0("age = ", age))
-    N <- colSums(attr(r, 'dstart_prey_a__num')[,,age = age,], 2)
-    N <- colSums(array(N, dim=c(2,length(N) / 2)))  # Group timestep by year
-    I <- obsdata[obsdata$age == age, 'number']
-    alpha <- mean(I) - 1.8 * mean(N)
-    exp_nll <- exp_nll + sum((alpha + 1.8 * N - I)**2)
+    model_num <- attr(r, 'adist_surveyindices_linear_adist_model__num')
+    ok(ut_cmp_identical(
+        apply(model_num == 0, 'time', all),
+        setNames(!reached, 2000:2005)), "__num: 0 for the years the model doesn't reach, collected otherwise")
 
-    # NB:  __params is a bit broken from a reporting perspective. Should be giving all params, not just the final
-    if (age == max(obsdata$age)) ok(ut_cmp_equal(
-        attr(r, 'adist_surveyindices_linear_adist_model__params'),
-        c(alpha, 1.8)), "__params: Linear regression matches expected")
-}
-ok(ut_cmp_equal(as.vector(r), exp_nll), "Total nll matches expected")
+    exp_nll <- 0
+    for (age in unique(obsdata$age)) {
+        N <- colSums(attr(r, 'dstart_prey_a__num')[,,age = age,], 2)
+        N <- colSums(array(N, dim=c(2,length(N) / 2)))  # Group timestep by year
+        I <- obsdata[obsdata$age == age, 'number'][reached]
+        alpha <- mean(I) - 1.8 * mean(N)
+        age_nll <- sum((alpha + 1.8 * N - I)**2)
+        exp_nll <- exp_nll + age_nll
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+        # NB:  __params is a bit broken from a reporting perspective. Should be giving all params, not just the final
+        if (age == max(obsdata$age) && retro_years == 0) ok(ut_cmp_equal(
+            attr(r, 'adist_surveyindices_linear_adist_model__params'),
+            c(alpha, 1.8)), "__params: Linear regression matches expected")
+    }
+    # NB: With retro_years, the model stops before the final time point in the data, so the survey index is never compared
+    if (retro_years > 0) exp_nll <- 0
+    ok(ut_cmp_equal(sum(attr(r, 'nll_adist_surveyindices_linear_adist__num')), exp_nll), "nll_..._adist__num: Matches expected")
+    ok(ut_cmp_equal(as.vector(r), exp_nll), "Total nll matches expected")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+})
