@@ -225,6 +225,7 @@ structure(function (param = parameter_template)
     as_integer <- as.integer
     retro_years <- param[["retro_years"]]
     total_steps <- length(step_lengths) * (end_year - as_integer(retro_years) - start_year + as_integer(project_years)) + length(step_lengths) - 1L
+    total_historical_steps <- as_integer(min(total_steps, length(step_lengths) * (end_year - as_integer(retro_years) - start_year + 1L) - 1L))
     adist_surveyindices_log_acoustic_dist_model__area <- 1L
     adist_surveyindices_log_acoustic_dist_obs__area <- 1L
     adist_surveyindices_log_acoustic_dist_model__wgt <- array(NaN, dim = c(length = 1L, time = 11L, area = 1L), dimnames = list(length = "0:Inf", time = c("1990", "1991", "1992", "1993", "1994", "1995", "1996", "1997", "1998", "1999", "2000"), area = "all"))
@@ -318,7 +319,7 @@ structure(function (param = parameter_template)
         }
         {
             comment("g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_acoustic_dist_model to adist_surveyindices_log_acoustic_dist_obs")
-            if (param[["adist_surveyindices_log_acoustic_dist_weight"]] > 0 && cur_time > total_steps) {
+            if (param[["adist_surveyindices_log_acoustic_dist_weight"]] > 0 && cur_time == total_historical_steps + 1L) {
                 area <- adist_surveyindices_log_acoustic_dist_model__area
                 adist_surveyindices_log_acoustic_dist_model__area_idx <- (1L)
                 if (area == adist_surveyindices_log_acoustic_dist_obs__area) {
@@ -329,8 +330,8 @@ structure(function (param = parameter_template)
                     adist_surveyindices_log_acoustic_dist_model__params[[1]] <- cur_regression[[2]]
                     adist_surveyindices_log_acoustic_dist_model__params[[2]] <- cur_regression[[3]]
                     nll <- nll + param[["adist_surveyindices_log_acoustic_dist_weight"]] * cur_regression[[1]]
-                    nll_adist_surveyindices_log_acoustic_dist__wgt[total_steps + 1L] <- nll_adist_surveyindices_log_acoustic_dist__wgt[total_steps + 1L] + cur_regression[[1]]
-                    nll_adist_surveyindices_log_acoustic_dist__weight[total_steps + 1L] <- param[["adist_surveyindices_log_acoustic_dist_weight"]]
+                    nll_adist_surveyindices_log_acoustic_dist__wgt[total_historical_steps + 1L] <- nll_adist_surveyindices_log_acoustic_dist__wgt[total_historical_steps + 1L] + cur_regression[[1]]
+                    nll_adist_surveyindices_log_acoustic_dist__weight[total_historical_steps + 1L] <- param[["adist_surveyindices_log_acoustic_dist_weight"]]
                   }
                 }
             }
@@ -561,7 +562,7 @@ structure(function (param = parameter_template)
         }
         {
             comment("g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_comm_ldist_model to cdist_sumofsquares_comm_ldist_obs")
-            if (param[["cdist_sumofsquares_comm_ldist_weight"]] > 0 && cur_step_final) {
+            if (param[["cdist_sumofsquares_comm_ldist_weight"]] > 0 && cur_step_final && !cur_year_projection) {
                 area <- cdist_sumofsquares_comm_ldist_model__area
                 cdist_sumofsquares_comm_ldist_model__area_idx <- (1L)
                 cdist_sumofsquares_comm_ldist_model__time_idx <- intlookup_getdefault(cdist_sumofsquares_comm_ldist_model__times, (cur_year * 100L + cur_step * 0L), -1L)
@@ -596,9 +597,11 @@ structure(function (param = parameter_template)
         {
             comment("g3l_understocking: Combine and add to nll")
             g3l_understocking_total <- g3l_understocking_total^2
-            nll <- nll + 1e+08 * g3l_understocking_total
-            nll_understocking__wgt[cur_time + 1L] <- nll_understocking__wgt[cur_time + 1L] + g3l_understocking_total
-            nll_understocking__weight[cur_time + 1L] <- 1e+08
+            if (!cur_year_projection) {
+                nll <- nll + 1e+08 * g3l_understocking_total
+                nll_understocking__wgt[cur_time + 1L] <- nll_understocking__wgt[cur_time + 1L] + g3l_understocking_total
+                nll_understocking__weight[cur_time + 1L] <- 1e+08
+            }
         }
         if (param[["report_detail"]] == 1) 
             detail_fish__predby_comm[, , , cur_time + 1] <- as_numeric_arr(fish__predby_comm)

@@ -281,7 +281,7 @@ structure(function (param = parameter_template)
     ling_imm__renewalwgt <- array(0, dim = c(length = 35L, age = 8L, area = 1L), dimnames = list(length = c("20:24", "24:28", "28:32", "32:36", "36:40", "40:44", "44:48", "48:52", "52:56", "56:60", "60:64", "64:68", "68:72", "72:76", "76:80", "80:84", "84:88", "88:92", "92:96", "96:100", "100:104", "104:108", "108:112", "112:116", "116:120", "120:124", "124:128", "128:132", "132:136", "136:140", "140:144", "144:148", "148:152", "152:156", "156:Inf"), age = c("age3", "age4", "age5", "age6", "age7", 
         "age8", "age9", "age10"), area = "area1"))
     cdist_sumofsquares_ldist_lln_model__area <- 1L
-    cdist_sumofsquares_ldist_lln_model__num <- array(0, dim = c(length = 35L, area = 1L), dimnames = list(length = c("20:24", "24:28", "28:32", "32:36", "36:40", "40:44", "44:48", "48:52", "52:56", "56:60", "60:64", "64:68", "68:72", "72:76", "76:80", "80:84", "84:88", "88:92", "92:96", "96:100", "100:104", "104:108", "108:112", "112:116", "116:120", "120:124", "124:128", "128:132", "132:136", "136:140", "140:144", "144:148", "148:152", "152:156", "156:Inf"), area = "1"))
+    cdist_sumofsquares_ldist_lln_model__num <- array(NaN, dim = c(length = 35L, area = 1L), dimnames = list(length = c("20:24", "24:28", "28:32", "32:36", "36:40", "40:44", "44:48", "48:52", "52:56", "56:60", "60:64", "64:68", "68:72", "72:76", "76:80", "80:84", "84:88", "88:92", "92:96", "96:100", "100:104", "104:108", "108:112", "112:116", "116:120", "120:124", "124:128", "128:132", "132:136", "136:140", "140:144", "144:148", "148:152", "152:156", "156:Inf"), area = "1"))
     cdist_sumofsquares_ldist_lln_obs__area <- 1L
     cdist_sumofsquares_ldist_lln_obs__times <- intlookup_zip(cdist_sumofsquares_ldist_lln_obs__times_keys, cdist_sumofsquares_ldist_lln_obs__times_values)
     nll_cdist_sumofsquares_ldist_lln__num <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
@@ -654,6 +654,14 @@ structure(function (param = parameter_template)
                 }
             }
         }
+        {
+            comment("g3l_catchdistribution_sumofsquares: Start collecting cdist_sumofsquares_ldist_lln_model for this time point")
+            {
+                area <- cdist_sumofsquares_ldist_lln_model__area
+                cdist_sumofsquares_ldist_lln_model__area_idx <- (1L)
+                cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] <- 0
+            }
+        }
         if (param[["cdist_sumofsquares_ldist_lln_weight"]] > 0) {
             comment("g3l_catchdistribution_sumofsquares: Collect catch from igfs/ling_imm for cdist_sumofsquares_ldist_lln")
             {
@@ -690,27 +698,23 @@ structure(function (param = parameter_template)
         }
         {
             comment("g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_ldist_lln_model to cdist_sumofsquares_ldist_lln_obs")
-            if (param[["cdist_sumofsquares_ldist_lln_weight"]] > 0) {
-                {
-                  area <- cdist_sumofsquares_ldist_lln_model__area
-                  cdist_sumofsquares_ldist_lln_model__area_idx <- (1L)
-                  cdist_sumofsquares_ldist_lln_model__sstotal <- avoid_zero(sum(cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]))
-                  if (area == cdist_sumofsquares_ldist_lln_obs__area) {
-                    cdist_sumofsquares_ldist_lln_obs__area_idx <- (1L)
-                    cdist_sumofsquares_ldist_lln_obs__time_idx <- intlookup_getdefault(cdist_sumofsquares_ldist_lln_obs__times, (cur_year * 100L + cur_step), -1L)
-                    if (cdist_sumofsquares_ldist_lln_obs__time_idx >= (1L)) {
-                      cdist_sumofsquares_ldist_lln_obs__sstotal <- avoid_zero(sum(cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]))
-                      cur_cdist_nll <- sum((((cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]/cdist_sumofsquares_ldist_lln_model__sstotal) - (cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]/cdist_sumofsquares_ldist_lln_obs__sstotal))^2))
-                      {
-                        nll <- nll + param[["cdist_sumofsquares_ldist_lln_weight"]] * cur_cdist_nll
-                        nll_cdist_sumofsquares_ldist_lln__num[cur_time + 1L] <- nll_cdist_sumofsquares_ldist_lln__num[cur_time + 1L] + cur_cdist_nll
-                        nll_cdist_sumofsquares_ldist_lln__weight[cur_time + 1L] <- param[["cdist_sumofsquares_ldist_lln_weight"]]
-                      }
+            if (param[["cdist_sumofsquares_ldist_lln_weight"]] > 0 && !cur_year_projection) {
+                area <- cdist_sumofsquares_ldist_lln_model__area
+                cdist_sumofsquares_ldist_lln_model__area_idx <- (1L)
+                cdist_sumofsquares_ldist_lln_model__sstotal <- avoid_zero(sum(cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]))
+                if (area == cdist_sumofsquares_ldist_lln_obs__area) {
+                  cdist_sumofsquares_ldist_lln_obs__area_idx <- (1L)
+                  cdist_sumofsquares_ldist_lln_obs__time_idx <- intlookup_getdefault(cdist_sumofsquares_ldist_lln_obs__times, (cur_year * 100L + cur_step), -1L)
+                  if (cdist_sumofsquares_ldist_lln_obs__time_idx >= (1L)) {
+                    cdist_sumofsquares_ldist_lln_obs__sstotal <- avoid_zero(sum(cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]))
+                    cur_cdist_nll <- sum((((cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]/cdist_sumofsquares_ldist_lln_model__sstotal) - (cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]/cdist_sumofsquares_ldist_lln_obs__sstotal))^2))
+                    {
+                      nll <- nll + param[["cdist_sumofsquares_ldist_lln_weight"]] * cur_cdist_nll
+                      nll_cdist_sumofsquares_ldist_lln__num[cur_time + 1L] <- nll_cdist_sumofsquares_ldist_lln__num[cur_time + 1L] + cur_cdist_nll
+                      nll_cdist_sumofsquares_ldist_lln__weight[cur_time + 1L] <- param[["cdist_sumofsquares_ldist_lln_weight"]]
                     }
                   }
                 }
-                comment("Zero counters for next reporting period")
-                cdist_sumofsquares_ldist_lln_model__num[] <- 0
             }
         }
         {
@@ -734,9 +738,11 @@ structure(function (param = parameter_template)
         {
             comment("g3l_understocking: Combine and add to nll")
             g3l_understocking_total <- g3l_understocking_total^2
-            nll <- nll + 1e+08 * g3l_understocking_total
-            nll_understocking__wgt[cur_time + 1L] <- nll_understocking__wgt[cur_time + 1L] + g3l_understocking_total
-            nll_understocking__weight[cur_time + 1L] <- 1e+08
+            if (!cur_year_projection) {
+                nll <- nll + 1e+08 * g3l_understocking_total
+                nll_understocking__wgt[cur_time + 1L] <- nll_understocking__wgt[cur_time + 1L] + g3l_understocking_total
+                nll_understocking__weight[cur_time + 1L] <- 1e+08
+            }
         }
         if (cur_step_final) {
             ling_imm_movement__area_idx <- (1)

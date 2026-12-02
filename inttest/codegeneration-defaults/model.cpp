@@ -348,6 +348,7 @@ Type objective_function<Type>::operator() () {
     return std::floor(asDouble(v));
 };
     auto total_steps = (int)(step_lengths).size()*(end_year - as_integer(retro_years) - start_year + as_integer(project_years)) + (int)(step_lengths).size() - 1;
+    auto total_historical_steps = as_integer(std::min((Type) total_steps,(Type) (int)(step_lengths).size()*(end_year - as_integer(retro_years) - start_year + 1) - 1));
     int adist_surveyindices_log_acoustic_dist_model__area = 1;
     int adist_surveyindices_log_acoustic_dist_obs__area = 1;
     array<Type> adist_surveyindices_log_acoustic_dist_model__wgt(1,11,1); adist_surveyindices_log_acoustic_dist_model__wgt.setConstant(NAN);
@@ -441,7 +442,7 @@ Type objective_function<Type>::operator() () {
         }
         {
             // g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_acoustic_dist_model to adist_surveyindices_log_acoustic_dist_obs;
-            if ( adist_surveyindices_log_acoustic_dist_weight > (double)(0) && cur_time > total_steps ) {
+            if ( adist_surveyindices_log_acoustic_dist_weight > (double)(0) && cur_time == total_historical_steps + 1 ) {
                 auto area = adist_surveyindices_log_acoustic_dist_model__area;
 
                 auto adist_surveyindices_log_acoustic_dist_model__area_idx = 0;
@@ -456,8 +457,8 @@ Type objective_function<Type>::operator() () {
                         adist_surveyindices_log_acoustic_dist_model__params ( 0 ) = cur_regression ( 1 );
                         adist_surveyindices_log_acoustic_dist_model__params ( 1 ) = cur_regression ( 2 );
                         nll += adist_surveyindices_log_acoustic_dist_weight*cur_regression ( 0 );
-                        nll_adist_surveyindices_log_acoustic_dist__wgt(total_steps + 1 - 1) += cur_regression ( 0 );
-                        nll_adist_surveyindices_log_acoustic_dist__weight(total_steps + 1 - 1) = adist_surveyindices_log_acoustic_dist_weight;
+                        nll_adist_surveyindices_log_acoustic_dist__wgt(total_historical_steps + 1 - 1) += cur_regression ( 0 );
+                        nll_adist_surveyindices_log_acoustic_dist__weight(total_historical_steps + 1 - 1) = adist_surveyindices_log_acoustic_dist_weight;
                     }
                 }
             }
@@ -750,7 +751,7 @@ Type objective_function<Type>::operator() () {
         }
         {
             // g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_comm_ldist_model to cdist_sumofsquares_comm_ldist_obs;
-            if ( cdist_sumofsquares_comm_ldist_weight > (double)(0) && cur_step_final ) {
+            if ( cdist_sumofsquares_comm_ldist_weight > (double)(0) && cur_step_final && ! cur_year_projection ) {
                 auto area = cdist_sumofsquares_comm_ldist_model__area;
 
                 auto cdist_sumofsquares_comm_ldist_model__area_idx = 0;
@@ -794,9 +795,11 @@ Type objective_function<Type>::operator() () {
         {
             // g3l_understocking: Combine and add to nll;
             g3l_understocking_total = pow(g3l_understocking_total, (Type)(double)(2));
-            nll += (double)(1e+08)*g3l_understocking_total;
-            nll_understocking__wgt(cur_time + 1 - 1) += g3l_understocking_total;
-            nll_understocking__weight(cur_time + 1 - 1) = (double)(1e+08);
+            if ( ! cur_year_projection ) {
+                nll += (double)(1e+08)*g3l_understocking_total;
+                nll_understocking__wgt(cur_time + 1 - 1) += g3l_understocking_total;
+                nll_understocking__weight(cur_time + 1 - 1) = (double)(1e+08);
+            }
         }
         if ( report_detail == 1 ) {
             detail_fish__predby_comm.col(cur_time + 1 - 1) = as_numeric_arr(fish__predby_comm);
