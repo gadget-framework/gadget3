@@ -173,6 +173,7 @@ Type objective_function<Type>::operator() () {
     PARAMETER(recage);
     PARAMETER(fish__walpha);
     PARAMETER(fish__wbeta);
+    PARAMETER(adist_surveyindices_log_acoustic_dist_weight);
     PARAMETER(report_detail);
     PARAMETER(fish__comm__alpha);
     PARAMETER(fish__comm__l50);
@@ -191,7 +192,6 @@ Type objective_function<Type>::operator() () {
     PARAMETER(fish__rec__2000);
     std::map<std::tuple<int>, Type*> pt__fish__rec = {{std::make_tuple(1990), &fish__rec__1990}, {std::make_tuple(1991), &fish__rec__1991}, {std::make_tuple(1992), &fish__rec__1992}, {std::make_tuple(1993), &fish__rec__1993}, {std::make_tuple(1994), &fish__rec__1994}, {std::make_tuple(1995), &fish__rec__1995}, {std::make_tuple(1996), &fish__rec__1996}, {std::make_tuple(1997), &fish__rec__1997}, {std::make_tuple(1998), &fish__rec__1998}, {std::make_tuple(1999), &fish__rec__1999}, {std::make_tuple(2000), &fish__rec__2000}};
     PARAMETER(fish__rec__scalar);
-    PARAMETER(adist_surveyindices_log_acoustic_dist_weight);
     PARAMETER(cdist_sumofsquares_comm_ldist_weight);
     auto assert_msg = [](bool expr, std::string message) -> bool {
     if (!expr) { Rf_warning(message.c_str()); return TRUE; }
@@ -199,6 +199,32 @@ Type objective_function<Type>::operator() () {
 };
     auto normalize_vec = [](vector<Type> a) -> vector<Type> {
     return a / avoid_zero(a.sum());
+};
+    auto regression_linear = [](vector<Type> N, vector<Type> I, Type fixed_intercept, Type fixed_slope) -> vector<Type> {
+    // TRUE iff value is finite in both vectors
+    Eigen::Matrix<bool, Eigen::Dynamic, 1> finites = N.isFinite() && I.isFinite();
+
+    Type meanI = finites.select(I, 0).sum() / finites.count();
+    Type meanN = finites.select(N, 0).sum() / finites.count();
+
+    Type intercept, slope;
+    if (std::isfinite(asDouble(fixed_slope))) {
+        slope = fixed_slope;
+    } else {
+        slope = (finites.select(I - meanI, 0) * finites.select(N - meanN, 0)).sum()
+             / avoid_zero(finites.select(N - meanN, 0).pow(2).sum());
+    }
+    if (std::isfinite(asDouble(fixed_intercept))) {
+        intercept = fixed_intercept;
+    } else {
+        intercept = meanI - slope * meanN;
+    }
+
+    vector<Type> out(3);
+    out(0) = (intercept + slope * finites.select(N, 0) - finites.select(I, intercept)).pow(2).sum();
+    out(1) = intercept;
+    out(2) = slope;
+    return out;
 };
     auto as_numeric_arr = [](array<Type> x) -> array<double> {
   array<double> out(x.size());
@@ -301,17 +327,6 @@ Type objective_function<Type>::operator() () {
     combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero(growth_matrix.colwise().sum()).array().transpose();
     return combined;
 };
-    auto surveyindices_linreg = [](vector<Type> N, vector<Type> I, Type fixed_alpha, Type fixed_beta) -> vector<Type> {
-        vector<Type> out(2);
-
-        auto meanI = I.mean();
-        auto meanN = N.mean();
-        auto beta = std::isnan(asDouble(fixed_beta)) ? ((I - meanI) * (N - meanN)).sum() / avoid_zero((pow(N - meanN, (Type)2)).sum()) : fixed_beta;
-        auto alpha = std::isnan(asDouble(fixed_alpha)) ? meanI - beta * meanN : fixed_alpha;
-        out(0) = alpha;
-        out(1) = beta;
-        return out;
-    };
     int cur_time = -1;
     PARAMETER(project_years);
     int cur_year = 0;
@@ -333,21 +348,23 @@ Type objective_function<Type>::operator() () {
     return std::floor(asDouble(v));
 };
     auto total_steps = (int)(step_lengths).size()*(end_year - as_integer(retro_years) - start_year + as_integer(project_years)) + (int)(step_lengths).size() - 1;
+    int adist_surveyindices_log_acoustic_dist_model__area = 1;
+    int adist_surveyindices_log_acoustic_dist_obs__area = 1;
+    array<Type> adist_surveyindices_log_acoustic_dist_model__wgt(1,11,1); adist_surveyindices_log_acoustic_dist_model__wgt.setConstant(NAN);
+    DATA_ARRAY(adist_surveyindices_log_acoustic_dist_obs__wgt)
+    vector<Type> adist_surveyindices_log_acoustic_dist_model__params(2); adist_surveyindices_log_acoustic_dist_model__params.setZero();
+    Type nll = (double)(0);
+    array<Type> nll_adist_surveyindices_log_acoustic_dist__wgt(as_integer(total_steps + 1)); nll_adist_surveyindices_log_acoustic_dist__wgt.setZero();
+    array<Type> nll_adist_surveyindices_log_acoustic_dist__weight(as_integer(total_steps + 1)); nll_adist_surveyindices_log_acoustic_dist__weight.setZero();
     array<double> dstart_fish__num(6,1,10,as_integer(total_steps + (double)(1))); dstart_fish__num.setZero();
     array<double> dstart_fish__wgt(6,1,10,as_integer(total_steps + (double)(1))); dstart_fish__wgt.setConstant((double)(1));
     array<Type> suit_fish_comm__report(6);
-    vector<Type> adist_surveyindices_log_acoustic_dist_model__params(2); adist_surveyindices_log_acoustic_dist_model__params.setZero();
-    array<Type> adist_surveyindices_log_acoustic_dist_model__wgt(1,11,1); adist_surveyindices_log_acoustic_dist_model__wgt.setZero();
-    DATA_ARRAY(adist_surveyindices_log_acoustic_dist_obs__wgt)
     array<Type> cdist_sumofsquares_comm_ldist_model__wgt(5,11,1); cdist_sumofsquares_comm_ldist_model__wgt.setZero();
     DATA_ARRAY(cdist_sumofsquares_comm_ldist_obs__wgt)
     array<double> detail_fish__predby_comm(6,1,10,as_integer(total_steps + (double)(1)));
     array<double> detail_fish__renewalnum(6,1,10,as_integer(total_steps + (double)(1))); detail_fish__renewalnum.setZero();
     array<double> detail_fish_comm__cons(6,1,10,as_integer(total_steps + (double)(1)));
     array<double> detail_fish_comm__suit(6,1,10,as_integer(total_steps + (double)(1)));
-    Type nll = (double)(0);
-    array<Type> nll_adist_surveyindices_log_acoustic_dist__weight(as_integer(total_steps + 1)); nll_adist_surveyindices_log_acoustic_dist__weight.setZero();
-    array<Type> nll_adist_surveyindices_log_acoustic_dist__wgt(as_integer(total_steps + 1)); nll_adist_surveyindices_log_acoustic_dist__wgt.setZero();
     array<Type> nll_cdist_sumofsquares_comm_ldist__weight(as_integer(total_steps + 1)); nll_cdist_sumofsquares_comm_ldist__weight.setZero();
     array<Type> nll_cdist_sumofsquares_comm_ldist__wgt(as_integer(total_steps + 1)); nll_cdist_sumofsquares_comm_ldist__wgt.setZero();
     array<Type> nll_understocking__wgt(as_integer(total_steps + 1)); nll_understocking__wgt.setZero();
@@ -370,12 +387,10 @@ Type objective_function<Type>::operator() () {
     Type fish__prevtotal = (double)(0);
     array<Type> fish__renewalnum(6,1,10); fish__renewalnum.setZero();
     array<Type> fish__renewalwgt(6,1,10); fish__renewalwgt.setZero();
-    int adist_surveyindices_log_acoustic_dist_model__area = 1;
     DATA_IVECTOR(adist_surveyindices_log_acoustic_dist_model__times_keys)
     DATA_IVECTOR(adist_surveyindices_log_acoustic_dist_model__times_values)
     auto adist_surveyindices_log_acoustic_dist_model__times = intlookup_zip(adist_surveyindices_log_acoustic_dist_model__times_keys, adist_surveyindices_log_acoustic_dist_model__times_values);
     array<Type> fish_adist_surveyindices_log_acoustic_dist_model_lgmatrix(1,6); fish_adist_surveyindices_log_acoustic_dist_model_lgmatrix.setConstant((double)(1));
-    int adist_surveyindices_log_acoustic_dist_obs__area = 1;
     int cdist_sumofsquares_comm_ldist_model__area = 1;
     DATA_IVECTOR(cdist_sumofsquares_comm_ldist_model__times_keys)
     DATA_IVECTOR(cdist_sumofsquares_comm_ldist_model__times_values)
@@ -420,6 +435,28 @@ Type objective_function<Type>::operator() () {
                 {
                     fish__num.col(fish__age_idx).col(fish__area_idx) = ren_dnorm*(double)(10000)*factor;
                     fish__wgt.col(fish__age_idx).col(fish__area_idx) = fish__walpha*(fish__midlen).pow(fish__wbeta);
+                }
+            }
+        }
+        {
+            // g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_acoustic_dist_model to adist_surveyindices_log_acoustic_dist_obs;
+            if ( adist_surveyindices_log_acoustic_dist_weight > (double)(0) && cur_time > total_steps ) {
+                auto area = adist_surveyindices_log_acoustic_dist_model__area;
+
+                auto adist_surveyindices_log_acoustic_dist_model__area_idx = 0;
+
+                if ( area == adist_surveyindices_log_acoustic_dist_obs__area ) {
+                    auto adist_surveyindices_log_acoustic_dist_obs__area_idx = 0;
+
+                    auto cur_regression = regression_linear(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx))), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt.col(adist_surveyindices_log_acoustic_dist_obs__area_idx))), NAN, (double)(1));
+
+                    {
+                        adist_surveyindices_log_acoustic_dist_model__params ( 0 ) = cur_regression ( 1 );
+                        adist_surveyindices_log_acoustic_dist_model__params ( 1 ) = cur_regression ( 2 );
+                        nll += adist_surveyindices_log_acoustic_dist_weight*cur_regression ( 0 );
+                        nll_adist_surveyindices_log_acoustic_dist__wgt(total_steps + 1 - 1) += cur_regression ( 0 );
+                        nll_adist_surveyindices_log_acoustic_dist__weight(total_steps + 1 - 1) = adist_surveyindices_log_acoustic_dist_weight;
+                    }
                 }
             }
         }
@@ -636,6 +673,20 @@ Type objective_function<Type>::operator() () {
                 }
             }
         }
+        {
+            // g3l_abundancedistribution_surveyindices_log: Start collecting adist_surveyindices_log_acoustic_dist_model for this time point;
+            if ( cur_step == 1 ) {
+                auto area = adist_surveyindices_log_acoustic_dist_model__area;
+
+                auto adist_surveyindices_log_acoustic_dist_model__area_idx = 0;
+
+                auto adist_surveyindices_log_acoustic_dist_model__time_idx = intlookup_getdefault(adist_surveyindices_log_acoustic_dist_model__times, (cur_year*100 + cur_step*0), -1) - 1;
+
+                if ( adist_surveyindices_log_acoustic_dist_model__time_idx >= 0 ) {
+                    adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx).col(adist_surveyindices_log_acoustic_dist_model__time_idx).setZero();
+                }
+            }
+        }
         if ( adist_surveyindices_log_acoustic_dist_weight > (double)(0) ) {
             // g3l_abundancedistribution_surveyindices_log: Collect abundance from fish for adist_surveyindices_log_acoustic_dist;
             for (auto age = fish__minage; age <= fish__maxage; age++) {
@@ -653,43 +704,6 @@ Type objective_function<Type>::operator() () {
                     if ( adist_surveyindices_log_acoustic_dist_model__time_idx >= 0 ) {
                         // Convert fish to wgt;
                         adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx).col(adist_surveyindices_log_acoustic_dist_model__time_idx) += ((matrix<Type>)(fish_adist_surveyindices_log_acoustic_dist_model_lgmatrix.matrix() * ((fish__num.col(fish__age_idx).col(fish__area_idx)*fish__wgt.col(fish__age_idx).col(fish__area_idx))).matrix())).vec();
-                    }
-                }
-            }
-        }
-        {
-            auto adist_surveyindices_log_acoustic_dist_model__max_time_idx = 10;
-
-            {
-                // g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_acoustic_dist_model to adist_surveyindices_log_acoustic_dist_obs;
-                if ( adist_surveyindices_log_acoustic_dist_weight > (double)(0) && cur_step_final ) {
-                    auto area = adist_surveyindices_log_acoustic_dist_model__area;
-
-                    auto adist_surveyindices_log_acoustic_dist_model__area_idx = 0;
-
-                    auto adist_surveyindices_log_acoustic_dist_model__time_idx = intlookup_getdefault(adist_surveyindices_log_acoustic_dist_model__times, (cur_year*100 + cur_step*0), -1) - 1;
-
-                    if ( adist_surveyindices_log_acoustic_dist_model__time_idx >= 0 ) {
-                        if ( area == adist_surveyindices_log_acoustic_dist_obs__area ) {
-                            auto adist_surveyindices_log_acoustic_dist_obs__area_idx = 0;
-
-                            {
-                                if (adist_surveyindices_log_acoustic_dist_model__time_idx != adist_surveyindices_log_acoustic_dist_model__max_time_idx) {
-                                        adist_surveyindices_log_acoustic_dist_model__params = adist_surveyindices_log_acoustic_dist_model__params;
-                                    } else {
-                                        adist_surveyindices_log_acoustic_dist_model__params = surveyindices_linreg(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx))), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt.col(adist_surveyindices_log_acoustic_dist_obs__area_idx))), NAN, (double)(1));
-                                    }
-                                {
-                                    auto cur_cdist_nll = (adist_surveyindices_log_acoustic_dist_model__time_idx != adist_surveyindices_log_acoustic_dist_model__max_time_idx ? (double)(0) : (((adist_surveyindices_log_acoustic_dist_model__params ( 0 ) + adist_surveyindices_log_acoustic_dist_model__params ( 1 )*log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx))) - log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt.col(adist_surveyindices_log_acoustic_dist_obs__area_idx))))).pow((double)(2))).sum());
-
-                                    {
-                                        nll += adist_surveyindices_log_acoustic_dist_weight*cur_cdist_nll;
-                                        nll_adist_surveyindices_log_acoustic_dist__wgt(cur_time + 1 - 1) += cur_cdist_nll;
-                                        nll_adist_surveyindices_log_acoustic_dist__weight(cur_time + 1 - 1) = adist_surveyindices_log_acoustic_dist_weight;
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }

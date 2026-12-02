@@ -1,5 +1,12 @@
 # gadget3 1.1-0-999:
 
+## Bug fixes
+* g3l_distribution_surveyindices_*(): Survey indices were ignored when retro_years > 0, now fitted to the time points the model reaches #55
+* g3l_distribution_surveyindices_*(): With report = FALSE, survey indices were only fitted to the final time point
+
+## Breaking changes
+* g3l_distribution_surveyindices_*(): nll is added once the model has finished, rather than at the final data point. Model arrays are NaN for time points the model doesn't reach
+
 # gadget3 1.1-0:
 
 ## Bug fixes

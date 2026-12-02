@@ -82,43 +82,24 @@ g3l_distribution_multivariate <- function (rho_f, sigma_f, over = c('area')) {
 g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NULL) {
     stopifnot(fit == 'linear' || fit == 'log')
 
-    N <- if(fit == 'log') ~log(avoid_zero(stock_ss(modelstock__x, time =))) else ~stock_ss(modelstock__x, time = )
+    # NB: stock_ss(..., time = ) means we keep the time dimension, and have a vector of model time for each area
+    #     The model array is NaN for time points the model didn't reach (e.g. removed by retro_years),
+    #     which regression_linear() ignores
+    N <- if(fit == 'log') ~log(avoid_zero(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
     I <- if(fit == 'log') ~log(avoid_zero(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
 
     avoid_zero <- g3_env$avoid_zero  # Quell CRAN warning
-    surveyindices_linreg <- g3_native(r = function (N, I, fixed_alpha, fixed_beta) {
-        meanI <- mean(I)
-        meanN <- mean(N)
-        beta <- if (is.nan(fixed_beta)) sum((I - meanI) * (N - meanN)) / avoid_zero(sum((N - meanN)**2)) else fixed_beta
-        alpha <- if (is.nan(fixed_alpha)) meanI - beta * meanN else fixed_alpha
-        return(c(alpha, beta))
-    }, cpp = '[](vector<Type> N, vector<Type> I, Type fixed_alpha, Type fixed_beta) -> vector<Type> {
-        vector<Type> out(2);
+    regression_linear <- regression_linear  # Make sure regression_linear is in environment
 
-        auto meanI = I.mean();
-        auto meanN = N.mean();
-        auto beta = std::isnan(asDouble(fixed_beta)) ? ((I - meanI) * (N - meanN)).sum() / avoid_zero((pow(N - meanN, (Type)2)).sum()) : fixed_beta;
-        auto alpha = std::isnan(asDouble(fixed_alpha)) ? meanI - beta * meanN : fixed_alpha;
-        out(0) = alpha;
-        out(1) = beta;
-        return out;
-    }', depends = c('avoid_zero'))
-
-    modelstock__params <- g3_global_formula(f_substitute(
-        # NB: If we're not going to compare, don't bother recalculating linear regression
-        ~if (modelstock__time_idx != modelstock__max_time_idx) modelstock__params else surveyindices_linreg(N, I, intercept_f, slope_f),
+    # g3l_distribution() compares the whole time series once the model has finished
+    out <- f_substitute(
+        ~regression_linear(N, I, intercept_f, slope_f),
         list(
             N = N, I = I,
             # NB: Can't use NULL in C++, Use NaN instead
             intercept_f = if (is.null(alpha)) NaN else alpha,
-            slope_f = if (is.null(beta)) NaN else beta)), init_val = c(0.0, 0.0))
-
-    # NB: stock_ss(..., time = ) means we keep the time dimension, and have a vector of model time for each area,
-    #     checking max_time_idx means we only do this once all data is collected.
-    # NB: Outer sum sums the vector of timepoints, this formula is called for each area separately.
-    out <- f_substitute(
-        ~if (modelstock__time_idx != modelstock__max_time_idx) 0 else sum((modelstock__params[[1]] + modelstock__params[[2]] * N - I)**2),
-        list(N = N, I = I))
+            slope_f = if (is.null(beta)) NaN else beta))
+    attr(out, 'regression') <- TRUE
     return(out)
 }
 g3l_distribution_surveyindices_log <- function (alpha = NULL, beta = 1) g3l_distribution_surveyindices('log', alpha, beta)
@@ -199,8 +180,11 @@ g3l_distribution <- function (
 
     fleetpreds <- c(fleets, predators)
 
-    if ("modelstock__time_idx" %in% all.vars(function_f)) {
-        # g3l_distribution_surveyindices needs to generate time vectors, so needs time early in dimension list
+    # A regression (e.g. g3l_distribution_surveyindices) compares the whole time series, see below
+    is_regression <- isTRUE(attr(function_f, 'regression'))
+
+    if (is_regression) {
+        # Regressions need to generate time vectors, so need time early in dimension list
         model_history <- 'early'
     } else if (report) {
         model_history <- 'late'
@@ -266,8 +250,9 @@ g3l_distribution <- function (
     obsstock <- ld$obsstock
 
     # Add arrays we'll be saving into to environment
+    # NB: A regression keeps the whole time series, NaN until the model reaches each time point
     for (obs_name in names(ld$obs_arrays)) {
-        assign(paste0("modelstock__", obs_name), g3_stock_instance(modelstock, 0))
+        assign(paste0("modelstock__", obs_name), g3_stock_instance(modelstock, if (is_regression) NaN else 0))
         assign(paste0("obsstock__", obs_name), g3_stock_instance(obsstock, ld$obs_arrays[[obs_name]]))
     }
 
@@ -371,30 +356,77 @@ g3l_distribution <- function (
     nllstock__weight <- g3_stock_instance(nllstock, 0)
     nll <- 0.0
 
-    # Generic comparison step with __x instead of __num or __wgt
-    compare_f <- g3_step(f_substitute(~{
-        debug_label(prefix, "Compare ", modelstock, " to ", obsstock)
-        if (weight > 0 && done_aggregating_f) {
-            stock_iterate(modelstock, stock_intersect(obsstock, stock_intersect(nllstock, if (function_comare_f) g3_with(
-                cur_cdist_nll := function_f, {
-                nll <- nll + (weight) * cur_cdist_nll
-                stock_ss(nllstock__x) <- stock_ss(nllstock__x) + cur_cdist_nll
-                stock_ss(nllstock__weight) <- weight
-            }))))
-            if (!report) {
-                debug_trace("Zero counters for next reporting period")
-                stock_with(modelstock, modelstock__x[] <- 0)
+    if (is_regression) {
+        # function_f is a regression_linear() over the time series, so compare once the model has finished,
+        # as g3l_sparsesample(). Time points the model didn't reach (e.g. removed by retro_years) are left
+        # NaN in the model array, so are left out of the regression
+        zero_f <- g3_step(f_substitute(~{
+            debug_label(prefix, "Start collecting ", modelstock, " for this time point")
+            if (start_aggregating_f) {
+                stock_iterate(modelstock, stock_ss(modelstock__x) <- 0)
             }
+        }, list(
+            start_aggregating_f = ld$start_aggregating_f)))
+        for (obs_name in names(ld$obs_arrays)) {
+            out[[step_id(run_at, 'g3l_distribution', nll_name, 0, obs_name)]] <- generic_var_replace(zero_f, obs_name)
         }
-    }, list(
-        done_aggregating_f = ld$done_aggregating_f,
-        function_comare_f = if (is.null(attr(function_f, 'do_compare_f'))) TRUE else attr(function_f, 'do_compare_f'),
-        function_f = function_f,
-        report = report,
-        weight = weight)))
 
-    for (obs_name in names(ld$obs_arrays)) {
-        out[[step_id(run_at, 'g3l_distribution', nll_name, 3, obs_name)]] <- generic_var_replace(compare_f, obs_name)
+        # NB: intercept & slope of the final combination of the model array's dimensions
+        modelstock__params <- c(intercept = 0.0, slope = 0.0)
+
+        regression_f <- f_substitute(~{
+            debug_label(prefix, "Compare ", modelstock, " to ", obsstock)
+            if (weight > 0 && cur_time > total_steps) {
+                stock_iterate(modelstock, stock_intersect(obsstock, g3_with(
+                    cur_regression := function_f, {
+                    modelstock__params[[1]] <- cur_regression[[2]]
+                    modelstock__params[[2]] <- cur_regression[[3]]
+                    nll <- nll + (weight) * cur_regression[[1]]
+                    # NB: Model has finished, so add to the final time step
+                    stock_with(nllstock, {
+                        stock_ss(nllstock__x, time = g3_idx(total_steps + 1L)) <- stock_ss(nllstock__x, time = g3_idx(total_steps + 1L)) + cur_regression[[1]]
+                        stock_ss(nllstock__weight, time = g3_idx(total_steps + 1L)) <- weight
+                    })
+                })))
+            }
+        }, list(
+            function_f = function_f,
+            weight = weight))
+        # Iterate over all dimensions bar time, as function_f uses the whole time series
+        # NB: f_substitute() gave regression_f a new environment, so this doesn't change the stocks elsewhere
+        environment(regression_f)$modelstock$iterate$time <- quote(extension_point)
+        environment(regression_f)$obsstock$intersect$time <- quote(extension_point)
+        regression_f <- g3_step(regression_f)
+
+        for (obs_name in names(ld$obs_arrays)) {
+            out[[step_id(g3_action_order$initial, 'g3l_distribution', nll_name, 4, obs_name)]] <- generic_var_replace(regression_f, obs_name)
+        }
+    } else {
+        # Generic comparison step with __x instead of __num or __wgt
+        compare_f <- g3_step(f_substitute(~{
+            debug_label(prefix, "Compare ", modelstock, " to ", obsstock)
+            if (weight > 0 && done_aggregating_f) {
+                stock_iterate(modelstock, stock_intersect(obsstock, stock_intersect(nllstock, if (function_comare_f) g3_with(
+                    cur_cdist_nll := function_f, {
+                    nll <- nll + (weight) * cur_cdist_nll
+                    stock_ss(nllstock__x) <- stock_ss(nllstock__x) + cur_cdist_nll
+                    stock_ss(nllstock__weight) <- weight
+                }))))
+                if (!report) {
+                    debug_trace("Zero counters for next reporting period")
+                    stock_with(modelstock, modelstock__x[] <- 0)
+                }
+            }
+        }, list(
+            done_aggregating_f = ld$done_aggregating_f,
+            function_comare_f = if (is.null(attr(function_f, 'do_compare_f'))) TRUE else attr(function_f, 'do_compare_f'),
+            function_f = function_f,
+            report = report,
+            weight = weight)))
+
+        for (obs_name in names(ld$obs_arrays)) {
+            out[[step_id(run_at, 'g3l_distribution', nll_name, 3, obs_name)]] <- generic_var_replace(compare_f, obs_name)
+        }
     }
 
     if (!report) return(as.list(out))
@@ -422,12 +454,13 @@ g3l_distribution <- function (
                 stock = nllstock,
                 out_prefix = NULL )
         }),
-        list(
-            if (!('modelstock__params' %in% names(environment(function_f)))) NULL else g3a_report_var(
+        if (is_regression) list(
+            g3a_report_var(
                 "modelstock__params",
-                environment(function_f)$modelstock__params,
+                modelstock__params,
                 stock = modelstock,
-                out_prefix = NULL ),
+                out_prefix = NULL )),
+        list(
             g3a_report_var(
                 "nllstock__weight",
                 nllstock__weight,

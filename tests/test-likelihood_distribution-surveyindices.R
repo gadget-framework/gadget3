@@ -30,6 +30,12 @@ actions <- list(
         function_f = g3l_distribution_surveyindices_linear(alpha = NULL, beta = 1.8),
         stocks = list(prey_a),
         report = TRUE),
+    # NB: Without reporting, the model's time series still has to be kept for the regression
+    g3l_abundancedistribution("adist_noreport",
+        obsdata,
+        function_f = g3l_distribution_surveyindices_linear(alpha = NULL, beta = 1.8),
+        stocks = list(prey_a),
+        report = FALSE),
     # NB: Only required for testing
     gadget3:::g3l_test_dummy_likelihood() )
 actions <- c(actions, list(g3a_report_detail(actions)))
@@ -47,8 +53,8 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
 
     model_num <- attr(r, 'adist_surveyindices_linear_adist_model__num')
     ok(ut_cmp_identical(
-        apply(model_num == 0, 'time', all),
-        setNames(!reached, 2000:2005)), "__num: 0 for the years the model doesn't reach, collected otherwise")
+        apply(is.nan(model_num), 'time', all),
+        setNames(!reached, 2000:2005)), "__num: NaN for the years the model doesn't reach, collected otherwise")
 
     exp_nll <- 0
     for (age in unique(obsdata$age)) {
@@ -60,14 +66,12 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
         exp_nll <- exp_nll + age_nll
 
         # NB:  __params is a bit broken from a reporting perspective. Should be giving all params, not just the final
-        if (age == max(obsdata$age) && retro_years == 0) ok(ut_cmp_equal(
+        if (age == max(obsdata$age)) ok(ut_cmp_equal(
             attr(r, 'adist_surveyindices_linear_adist_model__params'),
-            c(alpha, 1.8)), "__params: Linear regression matches expected")
+            c(intercept = alpha, slope = 1.8)), "__params: Linear regression matches expected")
     }
-    # NB: With retro_years, the model stops before the final time point in the data, so the survey index is never compared
-    if (retro_years > 0) exp_nll <- 0
     ok(ut_cmp_equal(sum(attr(r, 'nll_adist_surveyindices_linear_adist__num')), exp_nll), "nll_..._adist__num: Matches expected")
-    ok(ut_cmp_equal(as.vector(r), exp_nll), "Total nll matches expected")
+    ok(ut_cmp_equal(as.vector(r), exp_nll * 2), "Total nll matches expected, both with and without report")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
 })

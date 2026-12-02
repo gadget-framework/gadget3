@@ -442,7 +442,7 @@ ok_group("Likelihood per step", {
 
     ok(ut_cmp_equal(
         r$adist_surveyindices_log_surveyindices_model__params,
-        c(params$si_alpha, params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
+        c(intercept = params$si_alpha, slope = params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
 
     ######## cdist_sumofsquares_utsd_model__num
     ok(ut_cmp_equal(as.vector(r$step0_cdist_sumofsquares_utsd_model__num[,'prey_a', 1]), c(
@@ -703,11 +703,10 @@ ok_group("Likelihood per step", {
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,4]) * 10)) * 10000)/10000)) +
                 (sum(g3_lgamma_vec(1 + r$cdist_multinomial_multinom_obs__num[,4])) - lgamma(1 +
                         sum(r$cdist_multinomial_multinom_obs__num[,4]))))),
-        # surveyindices:
-        sum((params$si_alpha +
-            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
-            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2),
         r$step2_nll)), "step3_nll: Sum of squares, including step2_nll")
+    ok(ut_cmp_equal(as.vector(result), r$step3_nll + sum((params$si_alpha +
+            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
+            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2)), "nll: step3_nll plus surveyindices, compared once the model has finished")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
@@ -811,7 +810,7 @@ ok_group("Likelihood per year", {
 
     ok(ut_cmp_equal(
         r$adist_surveyindices_log_surveyindices_model__params,
-        c(params$si_alpha, params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
+        c(intercept = params$si_alpha, slope = params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
 
 
     ######## cdist_sumofsquares_utsd_model__num
@@ -966,11 +965,10 @@ ok_group("Likelihood per year", {
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,2]) * 10)) * 10000)/10000)) +
                 (sum(g3_lgamma_vec(1 + r$cdist_multinomial_multinom_obs__num[,2])) - lgamma(1 +
                         sum(r$cdist_multinomial_multinom_obs__num[,2]))))),
-        # surveyindices:
-        sum((params$si_alpha +
-            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
-            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2),
         r$step1_nll)), "step3_nll: Sum of squares, including step1_nll")
+    ok(ut_cmp_equal(as.vector(result), r$step3_nll + sum((params$si_alpha +
+            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
+            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2)), "nll: step3_nll plus surveyindices, compared once the model has finished")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })

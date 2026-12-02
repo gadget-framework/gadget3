@@ -29,6 +29,7 @@ init.F                                                                          
 recage                                                                             recage          0    FALSE  FALSE    NA    NA       NA     g3a_renewal_initabund
 fish.walpha                                                                   fish.walpha          0    FALSE  FALSE    NA    NA       NA        g3a_renewal_wgt_wl
 fish.wbeta                                                                     fish.wbeta          0    FALSE  FALSE    NA    NA       NA        g3a_renewal_wgt_wl
+adist_surveyindices_log_acoustic_dist_weight adist_surveyindices_log_acoustic_dist_weight          1    FALSE  FALSE    NA    NA       NA g3l_abundancedistribution
 report_detail                                                               report_detail          0    FALSE  FALSE    NA    NA       NA         g3a_report_detail
 fish.comm.alpha                                                           fish.comm.alpha          0    FALSE  FALSE    NA    NA       NA               g3a_predate
 fish.comm.l50                                                               fish.comm.l50          0    FALSE  FALSE    NA    NA       NA               g3a_predate
@@ -46,6 +47,5 @@ fish.rec.1998                                                               fish
 fish.rec.1999                                                               fish.rec.1999          0    FALSE  FALSE    NA    NA       NA     g3a_renewal_len_dnorm
 fish.rec.2000                                                               fish.rec.2000          0    FALSE  FALSE    NA    NA       NA     g3a_renewal_len_dnorm
 fish.rec.scalar                                                           fish.rec.scalar          0    FALSE  FALSE    NA    NA       NA     g3a_renewal_len_dnorm
-adist_surveyindices_log_acoustic_dist_weight adist_surveyindices_log_acoustic_dist_weight          1    FALSE  FALSE    NA    NA       NA g3l_abundancedistribution
 cdist_sumofsquares_comm_ldist_weight                 cdist_sumofsquares_comm_ldist_weight          1    FALSE  FALSE    NA    NA       NA     g3l_catchdistribution
 project_years                                                               project_years          0    FALSE  FALSE    NA    NA       NA                  g3a_time

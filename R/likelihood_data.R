@@ -225,6 +225,7 @@ g3l_likelihood_data <- function (nll_name, data, missing_val = 0, area_group = N
     return(list(
         modelstock = modelstock,
         obsstock = obsstock,
+        start_aggregating_f = if ('step' %in% names(data)) ~TRUE else ~cur_step == 1L,
         done_aggregating_f = if ('step' %in% names(data)) ~TRUE else ~cur_step_final,
         maps = maps,
         obs_arrays = obs_arrays,
