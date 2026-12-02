@@ -6,6 +6,7 @@
 
 ## Breaking changes
 * g3l_distribution_surveyindices_*(): nll is added once the model has finished, rather than at the final data point. Model arrays are NaN for time points the model doesn't reach
+* g3l_catchdistribution() / g3l_abundancedistribution(): Reported model arrays are NaN for time points the model doesn't reach (e.g. removed by retro_years), rather than 0
 
 # gadget3 1.1-0:
 

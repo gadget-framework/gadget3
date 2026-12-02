@@ -250,9 +250,9 @@ g3l_distribution <- function (
     obsstock <- ld$obsstock
 
     # Add arrays we'll be saving into to environment
-    # NB: A regression keeps the whole time series, NaN until the model reaches each time point
+    # NB: NaN until the model reaches each time point, see "Start collecting" below
     for (obs_name in names(ld$obs_arrays)) {
-        assign(paste0("modelstock__", obs_name), g3_stock_instance(modelstock, if (is_regression) NaN else 0))
+        assign(paste0("modelstock__", obs_name), g3_stock_instance(modelstock, NaN))
         assign(paste0("obsstock__", obs_name), g3_stock_instance(obsstock, ld$obs_arrays[[obs_name]]))
     }
 
@@ -356,21 +356,22 @@ g3l_distribution <- function (
     nllstock__weight <- g3_stock_instance(nllstock, 0)
     nll <- 0.0
 
+    # Zero the model array for the current time point before collecting into it. Time points the model
+    # doesn't reach (e.g. removed by retro_years) are left NaN
+    zero_f <- g3_step(f_substitute(~{
+        debug_label(prefix, "Start collecting ", modelstock, " for this time point")
+        if (start_aggregating_f) {
+            stock_iterate(modelstock, stock_ss(modelstock__x) <- 0)
+        }
+    }, list(
+        start_aggregating_f = ld$start_aggregating_f)))
+    for (obs_name in names(ld$obs_arrays)) {
+        out[[step_id(run_at, 'g3l_distribution', nll_name, 0, obs_name)]] <- generic_var_replace(zero_f, obs_name)
+    }
+
     if (is_regression) {
         # function_f is a regression_linear() over the time series, so compare once the model has finished,
-        # as g3l_sparsesample(). Time points the model didn't reach (e.g. removed by retro_years) are left
-        # NaN in the model array, so are left out of the regression
-        zero_f <- g3_step(f_substitute(~{
-            debug_label(prefix, "Start collecting ", modelstock, " for this time point")
-            if (start_aggregating_f) {
-                stock_iterate(modelstock, stock_ss(modelstock__x) <- 0)
-            }
-        }, list(
-            start_aggregating_f = ld$start_aggregating_f)))
-        for (obs_name in names(ld$obs_arrays)) {
-            out[[step_id(run_at, 'g3l_distribution', nll_name, 0, obs_name)]] <- generic_var_replace(zero_f, obs_name)
-        }
-
+        # as g3l_sparsesample(). Time points the model didn't reach are NaN, so are left out of the regression
         # NB: intercept & slope of the final combination of the model array's dimensions
         modelstock__params <- c(intercept = 0.0, slope = 0.0)
 
@@ -412,16 +413,11 @@ g3l_distribution <- function (
                     stock_ss(nllstock__x) <- stock_ss(nllstock__x) + cur_cdist_nll
                     stock_ss(nllstock__weight) <- weight
                 }))))
-                if (!report) {
-                    debug_trace("Zero counters for next reporting period")
-                    stock_with(modelstock, modelstock__x[] <- 0)
-                }
             }
         }, list(
             done_aggregating_f = ld$done_aggregating_f,
             function_comare_f = if (is.null(attr(function_f, 'do_compare_f'))) TRUE else attr(function_f, 'do_compare_f'),
             function_f = function_f,
-            report = report,
             weight = weight)))
 
         for (obs_name in names(ld$obs_arrays)) {

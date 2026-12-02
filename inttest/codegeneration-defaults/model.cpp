@@ -359,7 +359,7 @@ Type objective_function<Type>::operator() () {
     array<double> dstart_fish__num(6,1,10,as_integer(total_steps + (double)(1))); dstart_fish__num.setZero();
     array<double> dstart_fish__wgt(6,1,10,as_integer(total_steps + (double)(1))); dstart_fish__wgt.setConstant((double)(1));
     array<Type> suit_fish_comm__report(6);
-    array<Type> cdist_sumofsquares_comm_ldist_model__wgt(5,11,1); cdist_sumofsquares_comm_ldist_model__wgt.setZero();
+    array<Type> cdist_sumofsquares_comm_ldist_model__wgt(5,11,1); cdist_sumofsquares_comm_ldist_model__wgt.setConstant(NAN);
     DATA_ARRAY(cdist_sumofsquares_comm_ldist_obs__wgt)
     array<double> detail_fish__predby_comm(6,1,10,as_integer(total_steps + (double)(1)));
     array<double> detail_fish__renewalnum(6,1,10,as_integer(total_steps + (double)(1))); detail_fish__renewalnum.setZero();
@@ -705,6 +705,20 @@ Type objective_function<Type>::operator() () {
                         // Convert fish to wgt;
                         adist_surveyindices_log_acoustic_dist_model__wgt.col(adist_surveyindices_log_acoustic_dist_model__area_idx).col(adist_surveyindices_log_acoustic_dist_model__time_idx) += ((matrix<Type>)(fish_adist_surveyindices_log_acoustic_dist_model_lgmatrix.matrix() * ((fish__num.col(fish__age_idx).col(fish__area_idx)*fish__wgt.col(fish__age_idx).col(fish__area_idx))).matrix())).vec();
                     }
+                }
+            }
+        }
+        {
+            // g3l_catchdistribution_sumofsquares: Start collecting cdist_sumofsquares_comm_ldist_model for this time point;
+            if ( cur_step == 1 ) {
+                auto area = cdist_sumofsquares_comm_ldist_model__area;
+
+                auto cdist_sumofsquares_comm_ldist_model__area_idx = 0;
+
+                auto cdist_sumofsquares_comm_ldist_model__time_idx = intlookup_getdefault(cdist_sumofsquares_comm_ldist_model__times, (cur_year*100 + cur_step*0), -1) - 1;
+
+                if ( cdist_sumofsquares_comm_ldist_model__time_idx >= 0 ) {
+                    cdist_sumofsquares_comm_ldist_model__wgt.col(cdist_sumofsquares_comm_ldist_model__area_idx).col(cdist_sumofsquares_comm_ldist_model__time_idx).setZero();
                 }
             }
         }
