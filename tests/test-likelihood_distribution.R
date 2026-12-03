@@ -443,7 +443,7 @@ ok_group("Likelihood per step", {
 
     ok(ut_cmp_equal(
         r$adist_surveyindices_log_surveyindices_model__params,
-        c(params$si_alpha, params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
+        c(intercept = params$si_alpha, slope = params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
 
     ######## cdist_sumofsquares_utsd_model__num
     ok(ut_cmp_equal(as.vector(r$step0_cdist_sumofsquares_utsd_model__num[,'prey_a', 1]), c(
@@ -704,11 +704,10 @@ ok_group("Likelihood per step", {
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,4]) * 10)) * 10000)/10000)) +
                 (sum(g3_lgamma_vec(1 + r$cdist_multinomial_multinom_obs__num[,4])) - lgamma(1 +
                         sum(r$cdist_multinomial_multinom_obs__num[,4]))))),
-        # surveyindices:
-        sum((params$si_alpha +
-            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
-            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2),
         r$step2_nll)), "step3_nll: Sum of squares, including step2_nll")
+    ok(ut_cmp_equal(as.vector(result), r$step3_nll + sum((params$si_alpha +
+            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
+            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2)), "nll: step3_nll plus surveyindices, compared once the model has finished")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
@@ -812,7 +811,7 @@ ok_group("Likelihood per year", {
 
     ok(ut_cmp_equal(
         r$adist_surveyindices_log_surveyindices_model__params,
-        c(params$si_alpha, params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
+        c(intercept = params$si_alpha, slope = params$si_beta)), "adist_surveyindices_log_surveyindices_model__params: Reported our hard-coded linear regression parameters")
 
 
     ######## cdist_sumofsquares_utsd_model__num
@@ -967,11 +966,56 @@ ok_group("Likelihood per year", {
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,2]) * 10)) * 10000)/10000)) +
                 (sum(g3_lgamma_vec(1 + r$cdist_multinomial_multinom_obs__num[,2])) - lgamma(1 +
                         sum(r$cdist_multinomial_multinom_obs__num[,2]))))),
-        # surveyindices:
-        sum((params$si_alpha +
-            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
-            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2),
         r$step1_nll)), "step3_nll: Sum of squares, including step1_nll")
+    ok(ut_cmp_equal(as.vector(result), r$step3_nll + sum((params$si_alpha +
+            params$si_beta * log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_model__num[,])) -
+            log(g3_avoid_zero(r$adist_surveyindices_log_surveyindices_obs__num[,])))**2)), "nll: step3_nll plus surveyindices, compared once the model has finished")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+})
+
+ok_group("retro_years / project_years: Projected time points are reported, but not compared", {
+    st <- g3_stock('st', c(1, 5, 10)) |> g3s_age(1, 3)
+    obs_step <- expand.grid(year = 2000:2005, step = 1:2, length = c(1, 5))
+    obs_step$number <- runif(nrow(obs_step)) * 100
+    obs_year <- expand.grid(year = 2000:2005, length = c(1, 5))
+    obs_year$number <- runif(nrow(obs_year)) * 100
+
+    actions <- list(
+        g3a_time(2000, 2005, c(6, 6)),
+        gadget3:::g3a_initialconditions_manual(st, ~1000 * age + 0 * st__midlen, ~100 * st__midlen),
+        g3a_naturalmortality(st, g3a_naturalmortality_exp(0.2)),
+        g3a_age(st),
+        # NB: Data with a step column is compared every step, without at the end of the year
+        g3l_abundancedistribution('step', obs_step, stocks = list(st), function_f = g3l_distribution_sumofsquares(), report = TRUE),
+        g3l_abundancedistribution('year', obs_year, stocks = list(st), function_f = g3l_distribution_sumofsquares(), report = TRUE),
+        g3l_abundancedistribution('noreport', obs_step, stocks = list(st), function_f = g3l_distribution_sumofsquares(), report = FALSE),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood() )
+    actions <- c(actions, list(g3a_report_detail(actions)))
+    model_fn <- g3_to_r(actions)
+    model_cpp <- g3_to_tmb(actions)
+
+    # NB: Project 2 years beyond the end of the data
+    for (retro_years in 0:3) {
+        params <- attr(model_fn, 'parameter_template')
+        params['report_detail'] <- 1
+        params['retro_years'] <- retro_years
+        r0 <- attributes(model_fn(params))
+        params['project_years'] <- retro_years + 2
+        r <- attributes(model_fn(params))
+
+        for (n in c('adist_sumofsquares_step_model__num', 'adist_sumofsquares_year_model__num')) {
+            projected <- as.integer(substr(dimnames(r[[n]])$time, 1, 4)) > 2005 - retro_years
+            ok(!any(is.nan(r[[n]])), paste0("retro_years = ", retro_years, ": ", n, ": All years reported, including projected years"))
+            ok(all(is.nan(r0[[n]][, projected])), paste0("retro_years = ", retro_years, ": ", n, ": Projected years NaN with project_years = 0"))
+        }
+        # NB: noreport isn't reported, so is only checked as part of the total nll
+        for (n in c('nll_adist_sumofsquares_step__num', 'nll_adist_sumofsquares_year__num', 'nll')) {
+            ok(ut_cmp_identical(r[[n]], r0[[n]]), paste0("retro_years = ", retro_years, ": ", n, ": Projected years not compared, matches project_years = 0"))
+        }
+        ok(all(r$nll_adist_sumofsquares_step__num > 0), paste0("retro_years = ", retro_years, ": nll_adist_sumofsquares_step__num: Non-zero"))
+    }
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })

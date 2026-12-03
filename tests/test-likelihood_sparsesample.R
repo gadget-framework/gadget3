@@ -259,3 +259,34 @@ for (n in grep("^hist_nll_", names(r), value = TRUE)) {
         as.vector(r[[gsub("^hist_", "", n)]])), paste0(n, ": _detail reports match last column of our history") )
 }
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+
+ok_group("retro_years / project_years: Projected rows are reported, but not part of the nll") ######
+# NB: Project 2 years beyond the end of the model
+for (retro_years in 0:3) {
+    attr(model_fn, 'parameter_template') |>
+        g3_init_val("asparse_linreg_bt_weight", runif(1, 0.5, 5)) |>
+        g3_init_val("asparse_sumsquares_cs_model_weight", runif(1, 0.5, 5)) |>
+        g3_init_val("csparse_sumsquares_flc_weight", runif(1, 0.5, 5)) |>
+        g3_init_val("predate_num", 100) |>
+        g3_init_val("stst.fl_surv.alpha", 10) |>
+        g3_init_val("stst.fl_surv.l50", 25) |>
+        g3_init_val("retro_years", retro_years) |>
+        identity() -> params
+    nll0 <- model_fn(params) ; r0 <- attributes(nll0) ; nll0 <- as.vector(nll0)
+    params$project_years <- retro_years + 2
+    nll <- model_fn(params) ; r <- attributes(nll) ; nll <- as.vector(nll)
+    test_name <- paste0("retro_years = ", retro_years, ", project_years = ", retro_years + 2, ": ")
+
+    for (n in c("nll_asparse_linreg_bt", "nll_asparse_sumsquares_cs_model", "nll_csparse_sumsquares_flc")) {
+        # NB: Rows are sorted by year
+        projected <- sort(list(
+            nll_asparse_linreg_bt = obs_linreg_df,
+            nll_asparse_sumsquares_cs_model = obs_ss_df,
+            nll_csparse_sumsquares_flc = obs_flc_df)[[n]]$year) > 1994 - retro_years
+        ok(all(r[[paste0(n, "__model_n")]] > 0), paste0(test_name, n, "__model_n: All rows reported, including projected rows"))
+        ok(all(r0[[paste0(n, "__model_n")]][projected] == 0), paste0(test_name, n, "__model_n: Projected rows not reached with project_years = 0"))
+        ok(ut_cmp_identical(r[[paste0(n, "__nll")]], r0[[paste0(n, "__nll")]]), paste0(test_name, n, "__nll: Projected rows ignored, matches project_years = 0"))
+    }
+    ok(ut_cmp_identical(nll, nll0), paste0(test_name, "nll: Matches project_years = 0"))
+}
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)

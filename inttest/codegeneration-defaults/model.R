@@ -47,6 +47,7 @@ structure(function (param = parameter_template)
     stopifnot("recage" %in% names(param))
     stopifnot("fish.walpha" %in% names(param))
     stopifnot("fish.wbeta" %in% names(param))
+    stopifnot("adist_surveyindices_log_acoustic_dist_weight" %in% names(param))
     stopifnot("report_detail" %in% names(param))
     stopifnot("fish.comm.alpha" %in% names(param))
     stopifnot("fish.comm.l50" %in% names(param))
@@ -65,7 +66,6 @@ structure(function (param = parameter_template)
     stopifnot("fish.rec.2000" %in% names(param))
     pt.fish.rec <- list(`1990` = param[["fish.rec.1990"]], `1991` = param[["fish.rec.1991"]], `1992` = param[["fish.rec.1992"]], `1993` = param[["fish.rec.1993"]], `1994` = param[["fish.rec.1994"]], `1995` = param[["fish.rec.1995"]], `1996` = param[["fish.rec.1996"]], `1997` = param[["fish.rec.1997"]], `1998` = param[["fish.rec.1998"]], `1999` = param[["fish.rec.1999"]], `2000` = param[["fish.rec.2000"]])
     stopifnot("fish.rec.scalar" %in% names(param))
-    stopifnot("adist_surveyindices_log_acoustic_dist_weight" %in% names(param))
     stopifnot("cdist_sumofsquares_comm_ldist_weight" %in% names(param))
     assert_msg <- function(expr, message) {
         if (isFALSE(expr)) {
@@ -89,6 +89,26 @@ structure(function (param = parameter_template)
         for (i in seq_len(...length())) if (!is.null(...elt(i))) 
             return(...elt(i))
         return(NULL)
+    }
+    regression_linear <- function(N, I, fixed_intercept, fixed_slope) {
+        finites <- is.finite(N) & is.finite(I)
+        meanI <- mean(I[finites])
+        meanN <- mean(N[finites])
+        if (is.finite(fixed_slope)) {
+            slope <- fixed_slope
+        }
+        else {
+            Imd <- I[finites] - meanI
+            Nmd <- N[finites] - meanN
+            slope <- sum(Imd * Nmd)/avoid_zero(sum(Nmd^2))
+        }
+        if (is.finite(fixed_intercept)) {
+            intercept <- fixed_intercept
+        }
+        else {
+            intercept <- meanI - slope * meanN
+        }
+        return(c(nll = sum((intercept + slope * N[finites] - I[finites])^2), intercept = intercept, slope = slope))
     }
     as_numeric_arr <- function(x) x
     REPORT <- function(var) {
@@ -185,17 +205,6 @@ structure(function (param = parameter_template)
     ratio_add_pop <- function(orig_vec, orig_amount, new_vec, new_amount) {
         (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero(orig_amount + new_amount)
     }
-    surveyindices_linreg <- function(N, I, fixed_alpha, fixed_beta) {
-        meanI <- mean(I)
-        meanN <- mean(N)
-        beta <- if (is.nan(fixed_beta)) 
-            sum((I - meanI) * (N - meanN))/avoid_zero(sum((N - meanN)^2))
-        else fixed_beta
-        alpha <- if (is.nan(fixed_alpha)) 
-            meanI - beta * meanN
-        else fixed_alpha
-        return(c(alpha, beta))
-    }
     cur_time <- -1L
     stopifnot("project_years" %in% names(param))
     project_years <- param[["project_years"]]
@@ -216,18 +225,22 @@ structure(function (param = parameter_template)
     as_integer <- as.integer
     retro_years <- param[["retro_years"]]
     total_steps <- length(step_lengths) * (end_year - as_integer(retro_years) - start_year + as_integer(project_years)) + length(step_lengths) - 1L
+    total_historical_steps <- as_integer(min(total_steps, length(step_lengths) * (end_year - as_integer(retro_years) - start_year + 1L) - 1L))
+    adist_surveyindices_log_acoustic_dist_model__area <- 1L
+    adist_surveyindices_log_acoustic_dist_obs__area <- 1L
+    adist_surveyindices_log_acoustic_dist_model__wgt <- array(NaN, dim = c(length = 1L, time = 11L, area = 1L), dimnames = list(length = "0:Inf", time = c("1990", "1991", "1992", "1993", "1994", "1995", "1996", "1997", "1998", "1999", "2000"), area = "all"))
+    adist_surveyindices_log_acoustic_dist_model__regression <- array(0, dim = c(regression = 3L, area = 1L), dimnames = list(regression = c("nll", "intercept", "slope"), area = "all"))
+    nll <- 0
+    nll_adist_surveyindices_log_acoustic_dist__wgt <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
+    nll_adist_surveyindices_log_acoustic_dist__weight <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
     dstart_fish__num <- array(0, dim = c(length = 6L, area = 1L, age = 10L, time = as_integer(total_steps + 1)), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10"), time = attributes(gen_dimnames(param))[["time"]]))
     dstart_fish__wgt <- array(1, dim = c(length = 6L, area = 1L, age = 10L, time = as_integer(total_steps + 1)), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10"), time = attributes(gen_dimnames(param))[["time"]]))
     suit_fish_comm__report <- array(NA, dim = c(length = 6L), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf")))
-    adist_surveyindices_log_acoustic_dist_model__wgt <- array(0, dim = c(length = 1L, time = 11L, area = 1L), dimnames = list(length = "0:Inf", time = c("1990", "1991", "1992", "1993", "1994", "1995", "1996", "1997", "1998", "1999", "2000"), area = "all"))
-    cdist_sumofsquares_comm_ldist_model__wgt <- array(0, dim = c(length = 5L, time = 11L, area = 1L), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:Inf"), time = c("1990", "1991", "1992", "1993", "1994", "1995", "1996", "1997", "1998", "1999", "2000"), area = "all"))
+    cdist_sumofsquares_comm_ldist_model__wgt <- array(NaN, dim = c(length = 5L, time = 11L, area = 1L), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:Inf"), time = c("1990", "1991", "1992", "1993", "1994", "1995", "1996", "1997", "1998", "1999", "2000"), area = "all"))
     detail_fish__predby_comm <- array(NA, dim = c(length = 6L, area = 1L, age = 10L, time = as_integer(total_steps + 1)), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10"), time = attributes(gen_dimnames(param))[["time"]]))
     detail_fish__renewalnum <- array(0, dim = c(length = 6L, area = 1L, age = 10L, time = as_integer(total_steps + 1)), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10"), time = attributes(gen_dimnames(param))[["time"]]))
     detail_fish_comm__cons <- array(NA, dim = c(length = 6L, area = 1L, age = 10L, time = as_integer(total_steps + 1)), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10"), time = attributes(gen_dimnames(param))[["time"]]))
     detail_fish_comm__suit <- array(NA, dim = c(length = 6L, area = 1L, age = 10L, time = as_integer(total_steps + 1)), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10"), time = attributes(gen_dimnames(param))[["time"]]))
-    nll <- 0
-    nll_adist_surveyindices_log_acoustic_dist__weight <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
-    nll_adist_surveyindices_log_acoustic_dist__wgt <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
     nll_cdist_sumofsquares_comm_ldist__weight <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
     nll_cdist_sumofsquares_comm_ldist__wgt <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
     nll_understocking__wgt <- array(0, dim = c(time = as_integer(total_steps + 1L)), dimnames = list(time = attributes(gen_dimnames(param))[["time"]]))
@@ -262,10 +275,8 @@ structure(function (param = parameter_template)
     fish__prevtotal <- 0
     fish__renewalnum <- array(0, dim = c(length = 6L, area = 1L, age = 10L), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10")))
     fish__renewalwgt <- array(0, dim = c(length = 6L, area = 1L, age = 10L), dimnames = list(length = c("50:60", "60:70", "70:80", "80:90", "90:100", "100:Inf"), area = "all", age = c("age1", "age2", "age3", "age4", "age5", "age6", "age7", "age8", "age9", "age10")))
-    adist_surveyindices_log_acoustic_dist_model__area <- 1L
     adist_surveyindices_log_acoustic_dist_model__times <- intlookup_zip(adist_surveyindices_log_acoustic_dist_model__times_keys, adist_surveyindices_log_acoustic_dist_model__times_values)
     fish_adist_surveyindices_log_acoustic_dist_model_lgmatrix <- array(1, dim = c(1L, 6L), dimnames = NULL)
-    adist_surveyindices_log_acoustic_dist_obs__area <- 1L
     cdist_sumofsquares_comm_ldist_model__area <- 1L
     cdist_sumofsquares_comm_ldist_model__times <- intlookup_zip(cdist_sumofsquares_comm_ldist_model__times_keys, cdist_sumofsquares_comm_ldist_model__times_values)
     cdist_sumofsquares_comm_ldist_obs__area <- 1L
@@ -306,6 +317,25 @@ structure(function (param = parameter_template)
                 }
             }
         }
+        {
+            comment("g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_acoustic_dist_model to adist_surveyindices_log_acoustic_dist_obs")
+            if (param[["adist_surveyindices_log_acoustic_dist_weight"]] > 0 && cur_time == total_historical_steps + 1L) {
+                area <- adist_surveyindices_log_acoustic_dist_model__area
+                adist_surveyindices_log_acoustic_dist_model__area_idx <- (1L)
+                if (area == adist_surveyindices_log_acoustic_dist_obs__area) {
+                  adist_surveyindices_log_acoustic_dist_obs__area_idx <- (1L)
+                  cur_regression <- regression_linear(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt[, , adist_surveyindices_log_acoustic_dist_model__area_idx])), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt[, , adist_surveyindices_log_acoustic_dist_obs__area_idx])), NaN, 1)
+                  {
+                    adist_surveyindices_log_acoustic_dist_model__regression[, adist_surveyindices_log_acoustic_dist_model__area_idx] <- cur_regression
+                    adist_surveyindices_log_acoustic_dist_model__params[[1]] <- cur_regression[[2]]
+                    adist_surveyindices_log_acoustic_dist_model__params[[2]] <- cur_regression[[3]]
+                    nll <- nll + param[["adist_surveyindices_log_acoustic_dist_weight"]] * cur_regression[[1]]
+                    nll_adist_surveyindices_log_acoustic_dist__wgt[total_historical_steps + 1L] <- nll_adist_surveyindices_log_acoustic_dist__wgt[total_historical_steps + 1L] + cur_regression[[1]]
+                    nll_adist_surveyindices_log_acoustic_dist__weight[total_historical_steps + 1L] <- param[["adist_surveyindices_log_acoustic_dist_weight"]]
+                  }
+                }
+            }
+        }
         if ((cur_time <= total_steps && param[["report_detail"]] == 1)) 
             dstart_fish__num[, , , cur_time + 1] <- as_numeric_arr(fish__num)
         if ((cur_time <= total_steps && param[["report_detail"]] == 1)) 
@@ -316,6 +346,8 @@ structure(function (param = parameter_template)
         }
         if (reporting_enabled > 0L && cur_time > total_steps) 
             REPORT(adist_surveyindices_log_acoustic_dist_model__params)
+        if (reporting_enabled > 0L && cur_time > total_steps) 
+            REPORT(adist_surveyindices_log_acoustic_dist_model__regression)
         if (reporting_enabled > 0L && cur_time > total_steps) 
             REPORT(adist_surveyindices_log_acoustic_dist_model__wgt)
         if (reporting_enabled > 0L && cur_time > total_steps) 
@@ -476,6 +508,16 @@ structure(function (param = parameter_template)
                 }
             }
         }
+        {
+            comment("g3l_abundancedistribution_surveyindices_log: Start collecting adist_surveyindices_log_acoustic_dist_model for this time point")
+            if (cur_step == 1L) {
+                area <- adist_surveyindices_log_acoustic_dist_model__area
+                adist_surveyindices_log_acoustic_dist_model__area_idx <- (1L)
+                adist_surveyindices_log_acoustic_dist_model__time_idx <- intlookup_getdefault(adist_surveyindices_log_acoustic_dist_model__times, (cur_year * 100L + cur_step * 0L), -1L)
+                if (adist_surveyindices_log_acoustic_dist_model__time_idx >= (1L)) 
+                  adist_surveyindices_log_acoustic_dist_model__wgt[, adist_surveyindices_log_acoustic_dist_model__time_idx, adist_surveyindices_log_acoustic_dist_model__area_idx] <- 0
+            }
+        }
         if (param[["adist_surveyindices_log_acoustic_dist_weight"]] > 0) {
             comment("g3l_abundancedistribution_surveyindices_log: Collect abundance from fish for adist_surveyindices_log_acoustic_dist")
             for (age in seq(fish__minage, fish__maxage, by = 1)) {
@@ -493,33 +535,13 @@ structure(function (param = parameter_template)
             }
         }
         {
-            adist_surveyindices_log_acoustic_dist_model__max_time_idx <- (11L)
-            {
-                comment("g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_acoustic_dist_model to adist_surveyindices_log_acoustic_dist_obs")
-                if (param[["adist_surveyindices_log_acoustic_dist_weight"]] > 0 && cur_step_final) {
-                  area <- adist_surveyindices_log_acoustic_dist_model__area
-                  adist_surveyindices_log_acoustic_dist_model__area_idx <- (1L)
-                  adist_surveyindices_log_acoustic_dist_model__time_idx <- intlookup_getdefault(adist_surveyindices_log_acoustic_dist_model__times, (cur_year * 100L + cur_step * 0L), -1L)
-                  if (adist_surveyindices_log_acoustic_dist_model__time_idx >= (1L)) 
-                    if (area == adist_surveyindices_log_acoustic_dist_obs__area) {
-                      adist_surveyindices_log_acoustic_dist_obs__area_idx <- (1L)
-                      {
-                        adist_surveyindices_log_acoustic_dist_model__params <- if (adist_surveyindices_log_acoustic_dist_model__time_idx != adist_surveyindices_log_acoustic_dist_model__max_time_idx) 
-                          adist_surveyindices_log_acoustic_dist_model__params
-                        else surveyindices_linreg(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt[, , adist_surveyindices_log_acoustic_dist_model__area_idx])), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt[, , adist_surveyindices_log_acoustic_dist_obs__area_idx])), NaN, 1)
-                        {
-                          cur_cdist_nll <- if (adist_surveyindices_log_acoustic_dist_model__time_idx != adist_surveyindices_log_acoustic_dist_model__max_time_idx) 
-                            0
-                          else sum((adist_surveyindices_log_acoustic_dist_model__params[[1]] + adist_surveyindices_log_acoustic_dist_model__params[[2]] * log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt[, , adist_surveyindices_log_acoustic_dist_model__area_idx])) - log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt[, , adist_surveyindices_log_acoustic_dist_obs__area_idx])))^2)
-                          {
-                            nll <- nll + param[["adist_surveyindices_log_acoustic_dist_weight"]] * cur_cdist_nll
-                            nll_adist_surveyindices_log_acoustic_dist__wgt[cur_time + 1L] <- nll_adist_surveyindices_log_acoustic_dist__wgt[cur_time + 1L] + cur_cdist_nll
-                            nll_adist_surveyindices_log_acoustic_dist__weight[cur_time + 1L] <- param[["adist_surveyindices_log_acoustic_dist_weight"]]
-                          }
-                        }
-                      }
-                    }
-                }
+            comment("g3l_catchdistribution_sumofsquares: Start collecting cdist_sumofsquares_comm_ldist_model for this time point")
+            if (cur_step == 1L) {
+                area <- cdist_sumofsquares_comm_ldist_model__area
+                cdist_sumofsquares_comm_ldist_model__area_idx <- (1L)
+                cdist_sumofsquares_comm_ldist_model__time_idx <- intlookup_getdefault(cdist_sumofsquares_comm_ldist_model__times, (cur_year * 100L + cur_step * 0L), -1L)
+                if (cdist_sumofsquares_comm_ldist_model__time_idx >= (1L)) 
+                  cdist_sumofsquares_comm_ldist_model__wgt[, cdist_sumofsquares_comm_ldist_model__time_idx, cdist_sumofsquares_comm_ldist_model__area_idx] <- 0
             }
         }
         if (param[["cdist_sumofsquares_comm_ldist_weight"]] > 0) {
@@ -540,7 +562,7 @@ structure(function (param = parameter_template)
         }
         {
             comment("g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_comm_ldist_model to cdist_sumofsquares_comm_ldist_obs")
-            if (param[["cdist_sumofsquares_comm_ldist_weight"]] > 0 && cur_step_final) {
+            if (param[["cdist_sumofsquares_comm_ldist_weight"]] > 0 && cur_step_final && !cur_year_projection) {
                 area <- cdist_sumofsquares_comm_ldist_model__area
                 cdist_sumofsquares_comm_ldist_model__area_idx <- (1L)
                 cdist_sumofsquares_comm_ldist_model__time_idx <- intlookup_getdefault(cdist_sumofsquares_comm_ldist_model__times, (cur_year * 100L + cur_step * 0L), -1L)
@@ -575,9 +597,11 @@ structure(function (param = parameter_template)
         {
             comment("g3l_understocking: Combine and add to nll")
             g3l_understocking_total <- g3l_understocking_total^2
-            nll <- nll + 1e+08 * g3l_understocking_total
-            nll_understocking__wgt[cur_time + 1L] <- nll_understocking__wgt[cur_time + 1L] + g3l_understocking_total
-            nll_understocking__weight[cur_time + 1L] <- 1e+08
+            if (!cur_year_projection) {
+                nll <- nll + 1e+08 * g3l_understocking_total
+                nll_understocking__wgt[cur_time + 1L] <- nll_understocking__wgt[cur_time + 1L] + g3l_understocking_total
+                nll_understocking__weight[cur_time + 1L] <- 1e+08
+            }
         }
         if (param[["report_detail"]] == 1) 
             detail_fish__predby_comm[, , , cur_time + 1] <- as_numeric_arr(fish__predby_comm)
@@ -613,4 +637,4 @@ structure(function (param = parameter_template)
         }
     }
 }, class = c("g3_r", "function"), parameter_template = list(retro_years = 0, fish.Linf = 1, fish.K = 1, fish.t0 = 0, fish.lencv = 0.1, fish.init.scalar = 1, fish.init.1 = 1, fish.init.2 = 1, fish.init.3 = 1, fish.init.4 = 1, fish.init.5 = 1, fish.init.6 = 1, fish.init.7 = 1, fish.init.8 = 1, fish.init.9 = 1, fish.init.10 = 1, fish.M.1 = 0, fish.M.2 = 0, fish.M.3 = 0, fish.M.4 = 0, fish.M.5 = 0, fish.M.6 = 0, fish.M.7 = 0, fish.M.8 = 0, fish.M.9 = 0, fish.M.10 = 0, init.F = 0, recage = 0, fish.walpha = 0, 
-    fish.wbeta = 0, report_detail = 1L, fish.comm.alpha = 0, fish.comm.l50 = 0, fish.bbin = 0, fish.rec.proj = 0, fish.rec.1990 = 0, fish.rec.1991 = 0, fish.rec.1992 = 0, fish.rec.1993 = 0, fish.rec.1994 = 0, fish.rec.1995 = 0, fish.rec.1996 = 0, fish.rec.1997 = 0, fish.rec.1998 = 0, fish.rec.1999 = 0, fish.rec.2000 = 0, fish.rec.scalar = 0, adist_surveyindices_log_acoustic_dist_weight = 1, cdist_sumofsquares_comm_ldist_weight = 1, project_years = 0))
+    fish.wbeta = 0, adist_surveyindices_log_acoustic_dist_weight = 1, report_detail = 1L, fish.comm.alpha = 0, fish.comm.l50 = 0, fish.bbin = 0, fish.rec.proj = 0, fish.rec.1990 = 0, fish.rec.1991 = 0, fish.rec.1992 = 0, fish.rec.1993 = 0, fish.rec.1994 = 0, fish.rec.1995 = 0, fish.rec.1996 = 0, fish.rec.1997 = 0, fish.rec.1998 = 0, fish.rec.1999 = 0, fish.rec.2000 = 0, fish.rec.scalar = 0, cdist_sumofsquares_comm_ldist_weight = 1, project_years = 0))

@@ -194,6 +194,7 @@ Type objective_function<Type>::operator() () {
     std::map<std::tuple<int>, Type*> pt__fish_mat__M = {{std::make_tuple(3), &fish_mat__M__3}, {std::make_tuple(4), &fish_mat__M__4}, {std::make_tuple(5), &fish_mat__M__5}, {std::make_tuple(6), &fish_mat__M__6}, {std::make_tuple(7), &fish_mat__M__7}, {std::make_tuple(8), &fish_mat__M__8}, {std::make_tuple(9), &fish_mat__M__9}, {std::make_tuple(10), &fish_mat__M__10}};
     PARAMETER(fish_mat__walpha);
     PARAMETER(fish_mat__wbeta);
+    PARAMETER(adist_surveyindices_log_dist_si_cpue_weight);
     PARAMETER(report_detail);
     PARAMETER(fish__f_surv__alpha);
     PARAMETER(fish__f_surv__l50);
@@ -418,7 +419,6 @@ Type objective_function<Type>::operator() () {
     DATA_SCALAR(recage__upper);
     DATA_SCALAR(retro_years__lower);
     DATA_SCALAR(retro_years__upper);
-    PARAMETER(adist_surveyindices_log_dist_si_cpue_weight);
     PARAMETER(cdist_sumofsquares_aldist_f_surv_weight);
     PARAMETER(cdist_sumofsquares_ldist_f_surv_weight);
     PARAMETER(cdist_sumofsquares_matp_f_surv_weight);
@@ -428,6 +428,32 @@ Type objective_function<Type>::operator() () {
 };
     auto normalize_vec = [](vector<Type> a) -> vector<Type> {
     return a / avoid_zero(a.sum());
+};
+    auto regression_linear = [](vector<Type> N, vector<Type> I, Type fixed_intercept, Type fixed_slope) -> vector<Type> {
+    // TRUE iff value is finite in both vectors
+    Eigen::Matrix<bool, Eigen::Dynamic, 1> finites = N.isFinite() && I.isFinite();
+
+    Type meanI = finites.select(I, 0).sum() / finites.count();
+    Type meanN = finites.select(N, 0).sum() / finites.count();
+
+    Type intercept, slope;
+    if (std::isfinite(asDouble(fixed_slope))) {
+        slope = fixed_slope;
+    } else {
+        slope = (finites.select(I - meanI, 0) * finites.select(N - meanN, 0)).sum()
+             / avoid_zero(finites.select(N - meanN, 0).pow(2).sum());
+    }
+    if (std::isfinite(asDouble(fixed_intercept))) {
+        intercept = fixed_intercept;
+    } else {
+        intercept = meanI - slope * meanN;
+    }
+
+    vector<Type> out(3);
+    out(0) = (intercept + slope * finites.select(N, 0) - finites.select(I, intercept)).pow(2).sum();
+    out(1) = intercept;
+    out(2) = slope;
+    return out;
 };
     auto as_numeric_arr = [](array<Type> x) -> array<double> {
   array<double> out(x.size());
@@ -542,17 +568,6 @@ Type objective_function<Type>::operator() () {
     }
     return(growth_matrix);
 };
-    auto surveyindices_linreg = [](vector<Type> N, vector<Type> I, Type fixed_alpha, Type fixed_beta) -> vector<Type> {
-        vector<Type> out(2);
-
-        auto meanI = I.mean();
-        auto meanN = N.mean();
-        auto beta = std::isnan(asDouble(fixed_beta)) ? ((I - meanI) * (N - meanN)).sum() / avoid_zero((pow(N - meanN, (Type)2)).sum()) : fixed_beta;
-        auto alpha = std::isnan(asDouble(fixed_alpha)) ? meanI - beta * meanN : fixed_alpha;
-        out(0) = alpha;
-        out(1) = beta;
-        return out;
-    };
     int cur_time = -1;
     PARAMETER(project_years);
     int cur_year = 0;
@@ -580,20 +595,27 @@ Type objective_function<Type>::operator() () {
     return std::floor(asDouble(v));
 };
     auto total_steps = (int)(step_lengths).size()*(end_year - as_integer(retro_years) - start_year + as_integer(project_years)) + (int)(step_lengths).size() - 1;
+    auto total_historical_steps = as_integer(std::min((Type) total_steps,(Type) (int)(step_lengths).size()*(end_year - as_integer(retro_years) - start_year + 1) - 1));
+    int adist_surveyindices_log_dist_si_cpue_model__area = 1;
+    int adist_surveyindices_log_dist_si_cpue_obs__area = 1;
+    array<Type> adist_surveyindices_log_dist_si_cpue_model__wgt(1,34,1); adist_surveyindices_log_dist_si_cpue_model__wgt.setConstant(NAN);
+    DATA_ARRAY(adist_surveyindices_log_dist_si_cpue_obs__wgt)
+    array<Type> adist_surveyindices_log_dist_si_cpue_model__regression(3,1); adist_surveyindices_log_dist_si_cpue_model__regression.setZero();
+    vector<Type> adist_surveyindices_log_dist_si_cpue_model__params(2); adist_surveyindices_log_dist_si_cpue_model__params.setZero();
+    Type nll = (double)(0);
+    array<Type> nll_adist_surveyindices_log_dist_si_cpue__wgt(as_integer(total_steps + 1)); nll_adist_surveyindices_log_dist_si_cpue__wgt.setZero();
+    array<Type> nll_adist_surveyindices_log_dist_si_cpue__weight(as_integer(total_steps + 1)); nll_adist_surveyindices_log_dist_si_cpue__weight.setZero();
     array<double> dstart_fish_imm__num(20,5,1,as_integer(total_steps + (double)(1))); dstart_fish_imm__num.setZero();
     array<double> dstart_fish_imm__wgt(20,5,1,as_integer(total_steps + (double)(1))); dstart_fish_imm__wgt.setConstant((double)(1));
     array<double> dstart_fish_mat__num(20,8,1,as_integer(total_steps + (double)(1))); dstart_fish_mat__num.setZero();
     array<double> dstart_fish_mat__wgt(20,8,1,as_integer(total_steps + (double)(1))); dstart_fish_mat__wgt.setConstant((double)(1));
     array<Type> suit_fish_imm_f_surv__report(20);
     array<Type> suit_fish_mat_f_surv__report(20);
-    vector<Type> adist_surveyindices_log_dist_si_cpue_model__params(2); adist_surveyindices_log_dist_si_cpue_model__params.setZero();
-    array<Type> adist_surveyindices_log_dist_si_cpue_model__wgt(1,34,1); adist_surveyindices_log_dist_si_cpue_model__wgt.setZero();
-    DATA_ARRAY(adist_surveyindices_log_dist_si_cpue_obs__wgt)
-    array<Type> cdist_sumofsquares_aldist_f_surv_model__num(23,10,34); cdist_sumofsquares_aldist_f_surv_model__num.setZero();
+    array<Type> cdist_sumofsquares_aldist_f_surv_model__num(23,10,34); cdist_sumofsquares_aldist_f_surv_model__num.setConstant(NAN);
     DATA_ARRAY(cdist_sumofsquares_aldist_f_surv_obs__num)
-    array<Type> cdist_sumofsquares_ldist_f_surv_model__num(23,34); cdist_sumofsquares_ldist_f_surv_model__num.setZero();
+    array<Type> cdist_sumofsquares_ldist_f_surv_model__num(23,34); cdist_sumofsquares_ldist_f_surv_model__num.setConstant(NAN);
     DATA_ARRAY(cdist_sumofsquares_ldist_f_surv_obs__num)
-    array<Type> cdist_sumofsquares_matp_f_surv_model__num(23,2,34); cdist_sumofsquares_matp_f_surv_model__num.setZero();
+    array<Type> cdist_sumofsquares_matp_f_surv_model__num(23,2,34); cdist_sumofsquares_matp_f_surv_model__num.setConstant(NAN);
     DATA_ARRAY(cdist_sumofsquares_matp_f_surv_obs__num)
     array<double> detail_fish_imm__predby_f_surv(20,5,1,as_integer(total_steps + (double)(1)));
     array<double> detail_fish_imm__renewalnum(20,5,1,as_integer(total_steps + (double)(1))); detail_fish_imm__renewalnum.setZero();
@@ -602,9 +624,6 @@ Type objective_function<Type>::operator() () {
     array<double> detail_fish_mat__predby_f_surv(20,8,1,as_integer(total_steps + (double)(1)));
     array<double> detail_fish_mat_f_surv__cons(20,8,1,as_integer(total_steps + (double)(1)));
     array<double> detail_fish_mat_f_surv__suit(20,8,1,as_integer(total_steps + (double)(1)));
-    Type nll = (double)(0);
-    array<Type> nll_adist_surveyindices_log_dist_si_cpue__weight(as_integer(total_steps + 1)); nll_adist_surveyindices_log_dist_si_cpue__weight.setZero();
-    array<Type> nll_adist_surveyindices_log_dist_si_cpue__wgt(as_integer(total_steps + 1)); nll_adist_surveyindices_log_dist_si_cpue__wgt.setZero();
     array<Type> nll_cdist_sumofsquares_aldist_f_surv__num(as_integer(total_steps + 1)); nll_cdist_sumofsquares_aldist_f_surv__num.setZero();
     array<Type> nll_cdist_sumofsquares_aldist_f_surv__weight(as_integer(total_steps + 1)); nll_cdist_sumofsquares_aldist_f_surv__weight.setZero();
     array<Type> nll_cdist_sumofsquares_ldist_f_surv__num(as_integer(total_steps + 1)); nll_cdist_sumofsquares_ldist_f_surv__num.setZero();
@@ -646,13 +665,11 @@ Type objective_function<Type>::operator() () {
     array<Type> fish_imm__transitioning_remainder(20,5,1);
     array<Type> fish_imm__renewalnum(20,5,1); fish_imm__renewalnum.setZero();
     array<Type> fish_imm__renewalwgt(20,5,1); fish_imm__renewalwgt.setZero();
-    int adist_surveyindices_log_dist_si_cpue_model__area = 1;
     DATA_IVECTOR(adist_surveyindices_log_dist_si_cpue_model__times_keys)
     DATA_IVECTOR(adist_surveyindices_log_dist_si_cpue_model__times_values)
     auto adist_surveyindices_log_dist_si_cpue_model__times = intlookup_zip(adist_surveyindices_log_dist_si_cpue_model__times_keys, adist_surveyindices_log_dist_si_cpue_model__times_values);
     array<Type> fish_imm_adist_surveyindices_log_dist_si_cpue_model_lgmatrix(1,20); fish_imm_adist_surveyindices_log_dist_si_cpue_model_lgmatrix.setConstant((double)(1));
     array<Type> fish_mat_adist_surveyindices_log_dist_si_cpue_model_lgmatrix(1,20); fish_mat_adist_surveyindices_log_dist_si_cpue_model_lgmatrix.setConstant((double)(1));
-    int adist_surveyindices_log_dist_si_cpue_obs__area = 1;
     DATA_IVECTOR(cdist_sumofsquares_aldist_f_surv_model__times_keys)
     DATA_IVECTOR(cdist_sumofsquares_aldist_f_surv_model__times_values)
     auto cdist_sumofsquares_aldist_f_surv_model__times = intlookup_zip(cdist_sumofsquares_aldist_f_surv_model__times_keys, cdist_sumofsquares_aldist_f_surv_model__times_values);
@@ -747,6 +764,29 @@ Type objective_function<Type>::operator() () {
                 }
             }
         }
+        {
+            // g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_dist_si_cpue_model to adist_surveyindices_log_dist_si_cpue_obs;
+            if ( adist_surveyindices_log_dist_si_cpue_weight > (double)(0) && cur_time == total_historical_steps + 1 ) {
+                auto area = adist_surveyindices_log_dist_si_cpue_model__area;
+
+                auto adist_surveyindices_log_dist_si_cpue_model__area_idx = 0;
+
+                if ( area == adist_surveyindices_log_dist_si_cpue_obs__area ) {
+                    auto adist_surveyindices_log_dist_si_cpue_obs__area_idx = 0;
+
+                    auto cur_regression = regression_linear(log(avoid_zero(adist_surveyindices_log_dist_si_cpue_model__wgt.col(adist_surveyindices_log_dist_si_cpue_model__area_idx))), log(avoid_zero(adist_surveyindices_log_dist_si_cpue_obs__wgt.col(adist_surveyindices_log_dist_si_cpue_obs__area_idx))), NAN, (double)(1));
+
+                    {
+                        adist_surveyindices_log_dist_si_cpue_model__regression.col(adist_surveyindices_log_dist_si_cpue_model__area_idx) = cur_regression;
+                        adist_surveyindices_log_dist_si_cpue_model__params ( 0 ) = cur_regression ( 1 );
+                        adist_surveyindices_log_dist_si_cpue_model__params ( 1 ) = cur_regression ( 2 );
+                        nll += adist_surveyindices_log_dist_si_cpue_weight*cur_regression ( 0 );
+                        nll_adist_surveyindices_log_dist_si_cpue__wgt(total_historical_steps + 1 - 1) += cur_regression ( 0 );
+                        nll_adist_surveyindices_log_dist_si_cpue__weight(total_historical_steps + 1 - 1) = adist_surveyindices_log_dist_si_cpue_weight;
+                    }
+                }
+            }
+        }
         if ( (cur_time <= total_steps && report_detail == 1) ) {
             dstart_fish_imm__num.col(cur_time + 1 - 1) = as_numeric_arr(fish_imm__num);
         }
@@ -769,6 +809,9 @@ Type objective_function<Type>::operator() () {
         }
         if ( reporting_enabled > 0 && cur_time > total_steps ) {
             REPORT(adist_surveyindices_log_dist_si_cpue_model__params);
+        }
+        if ( reporting_enabled > 0 && cur_time > total_steps ) {
+            REPORT(adist_surveyindices_log_dist_si_cpue_model__regression);
         }
         if ( reporting_enabled > 0 && cur_time > total_steps ) {
             REPORT(adist_surveyindices_log_dist_si_cpue_model__wgt);
@@ -1718,6 +1761,20 @@ Type objective_function<Type>::operator() () {
                 nll += (double)(1)*(pow((logspace_add((Type)((double)(1e+06)*(retro_years - retro_years__upper) / (retro_years__upper - retro_years__lower)), (Type)((double)(0))) + logspace_add((Type)((double)(1e+06)*(retro_years__lower - retro_years) / (retro_years__upper - retro_years__lower)), (Type)((double)(0)))), (Type)(double)(2)));
             }
         }
+        {
+            // g3l_abundancedistribution_surveyindices_log: Start collecting adist_surveyindices_log_dist_si_cpue_model for this time point;
+            {
+                auto area = adist_surveyindices_log_dist_si_cpue_model__area;
+
+                auto adist_surveyindices_log_dist_si_cpue_model__area_idx = 0;
+
+                auto adist_surveyindices_log_dist_si_cpue_model__time_idx = intlookup_getdefault(adist_surveyindices_log_dist_si_cpue_model__times, (cur_year*100 + cur_step), -1) - 1;
+
+                if ( adist_surveyindices_log_dist_si_cpue_model__time_idx >= 0 ) {
+                    adist_surveyindices_log_dist_si_cpue_model__wgt.col(adist_surveyindices_log_dist_si_cpue_model__area_idx).col(adist_surveyindices_log_dist_si_cpue_model__time_idx).setZero();
+                }
+            }
+        }
         if ( adist_surveyindices_log_dist_si_cpue_weight > (double)(0) ) {
             // g3l_abundancedistribution_surveyindices_log: Collect abundance from fish_imm for adist_surveyindices_log_dist_si_cpue;
             {
@@ -1765,38 +1822,15 @@ Type objective_function<Type>::operator() () {
             }
         }
         {
-            auto adist_surveyindices_log_dist_si_cpue_model__max_time_idx = 33;
-
+            // g3l_catchdistribution_sumofsquares: Start collecting cdist_sumofsquares_aldist_f_surv_model for this time point;
             {
-                // g3l_abundancedistribution_surveyindices_log: Compare adist_surveyindices_log_dist_si_cpue_model to adist_surveyindices_log_dist_si_cpue_obs;
-                if ( adist_surveyindices_log_dist_si_cpue_weight > (double)(0) ) {
-                    auto area = adist_surveyindices_log_dist_si_cpue_model__area;
+                auto cdist_sumofsquares_aldist_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_aldist_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
 
-                    auto adist_surveyindices_log_dist_si_cpue_model__area_idx = 0;
+                if ( cdist_sumofsquares_aldist_f_surv_model__time_idx >= 0 ) {
+                    for (auto age = cdist_sumofsquares_aldist_f_surv_model__minage; age <= cdist_sumofsquares_aldist_f_surv_model__maxage; age++) {
+                        auto cdist_sumofsquares_aldist_f_surv_model__age_idx = age - cdist_sumofsquares_aldist_f_surv_model__minage + 1 - 1;
 
-                    auto adist_surveyindices_log_dist_si_cpue_model__time_idx = intlookup_getdefault(adist_surveyindices_log_dist_si_cpue_model__times, (cur_year*100 + cur_step), -1) - 1;
-
-                    if ( adist_surveyindices_log_dist_si_cpue_model__time_idx >= 0 ) {
-                        if ( area == adist_surveyindices_log_dist_si_cpue_obs__area ) {
-                            auto adist_surveyindices_log_dist_si_cpue_obs__area_idx = 0;
-
-                            {
-                                if (adist_surveyindices_log_dist_si_cpue_model__time_idx != adist_surveyindices_log_dist_si_cpue_model__max_time_idx) {
-                                        adist_surveyindices_log_dist_si_cpue_model__params = adist_surveyindices_log_dist_si_cpue_model__params;
-                                    } else {
-                                        adist_surveyindices_log_dist_si_cpue_model__params = surveyindices_linreg(log(avoid_zero(adist_surveyindices_log_dist_si_cpue_model__wgt.col(adist_surveyindices_log_dist_si_cpue_model__area_idx))), log(avoid_zero(adist_surveyindices_log_dist_si_cpue_obs__wgt.col(adist_surveyindices_log_dist_si_cpue_obs__area_idx))), NAN, (double)(1));
-                                    }
-                                {
-                                    auto cur_cdist_nll = (adist_surveyindices_log_dist_si_cpue_model__time_idx != adist_surveyindices_log_dist_si_cpue_model__max_time_idx ? (double)(0) : (((adist_surveyindices_log_dist_si_cpue_model__params ( 0 ) + adist_surveyindices_log_dist_si_cpue_model__params ( 1 )*log(avoid_zero(adist_surveyindices_log_dist_si_cpue_model__wgt.col(adist_surveyindices_log_dist_si_cpue_model__area_idx))) - log(avoid_zero(adist_surveyindices_log_dist_si_cpue_obs__wgt.col(adist_surveyindices_log_dist_si_cpue_obs__area_idx))))).pow((double)(2))).sum());
-
-                                    {
-                                        nll += adist_surveyindices_log_dist_si_cpue_weight*cur_cdist_nll;
-                                        nll_adist_surveyindices_log_dist_si_cpue__wgt(cur_time + 1 - 1) += cur_cdist_nll;
-                                        nll_adist_surveyindices_log_dist_si_cpue__weight(cur_time + 1 - 1) = adist_surveyindices_log_dist_si_cpue_weight;
-                                    }
-                                }
-                            }
-                        }
+                        cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx).col(cdist_sumofsquares_aldist_f_surv_model__age_idx).setZero();
                     }
                 }
             }
@@ -1853,7 +1887,7 @@ Type objective_function<Type>::operator() () {
         }
         {
             // g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_aldist_f_surv_model to cdist_sumofsquares_aldist_f_surv_obs;
-            if ( cdist_sumofsquares_aldist_f_surv_weight > (double)(0) ) {
+            if ( cdist_sumofsquares_aldist_f_surv_weight > (double)(0) && ! cur_year_projection ) {
                 auto cdist_sumofsquares_aldist_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_aldist_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
 
                 if ( cdist_sumofsquares_aldist_f_surv_model__time_idx >= 0 ) {
@@ -1880,6 +1914,16 @@ Type objective_function<Type>::operator() () {
                             }
                         }
                     }
+                }
+            }
+        }
+        {
+            // g3l_catchdistribution_sumofsquares: Start collecting cdist_sumofsquares_ldist_f_surv_model for this time point;
+            {
+                auto cdist_sumofsquares_ldist_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_ldist_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
+
+                if ( cdist_sumofsquares_ldist_f_surv_model__time_idx >= 0 ) {
+                    cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx).setZero();
                 }
             }
         }
@@ -1923,7 +1967,7 @@ Type objective_function<Type>::operator() () {
         }
         {
             // g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_ldist_f_surv_model to cdist_sumofsquares_ldist_f_surv_obs;
-            if ( cdist_sumofsquares_ldist_f_surv_weight > (double)(0) ) {
+            if ( cdist_sumofsquares_ldist_f_surv_weight > (double)(0) && ! cur_year_projection ) {
                 auto cdist_sumofsquares_ldist_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_ldist_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
 
                 if ( cdist_sumofsquares_ldist_f_surv_model__time_idx >= 0 ) {
@@ -1942,6 +1986,16 @@ Type objective_function<Type>::operator() () {
                             nll_cdist_sumofsquares_ldist_f_surv__weight(cur_time + 1 - 1) = cdist_sumofsquares_ldist_f_surv_weight;
                         }
                     }
+                }
+            }
+        }
+        {
+            // g3l_catchdistribution_sumofsquares: Start collecting cdist_sumofsquares_matp_f_surv_model for this time point;
+            {
+                auto cdist_sumofsquares_matp_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_matp_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
+
+                if ( cdist_sumofsquares_matp_f_surv_model__time_idx >= 0 ) {
+                    for (auto cdist_sumofsquares_matp_f_surv_model__stock_idx = 0; cdist_sumofsquares_matp_f_surv_model__stock_idx <= 1; cdist_sumofsquares_matp_f_surv_model__stock_idx++) cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx).col(cdist_sumofsquares_matp_f_surv_model__stock_idx).setZero();
                 }
             }
         }
@@ -1993,7 +2047,7 @@ Type objective_function<Type>::operator() () {
         }
         {
             // g3l_catchdistribution_sumofsquares: Compare cdist_sumofsquares_matp_f_surv_model to cdist_sumofsquares_matp_f_surv_obs;
-            if ( cdist_sumofsquares_matp_f_surv_weight > (double)(0) ) {
+            if ( cdist_sumofsquares_matp_f_surv_weight > (double)(0) && ! cur_year_projection ) {
                 auto cdist_sumofsquares_matp_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_matp_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
 
                 if ( cdist_sumofsquares_matp_f_surv_model__time_idx >= 0 ) {
@@ -2038,9 +2092,11 @@ Type objective_function<Type>::operator() () {
         {
             // g3l_understocking: Combine and add to nll;
             g3l_understocking_total = pow(g3l_understocking_total, (Type)(double)(2));
-            nll += (double)(1e+08)*g3l_understocking_total;
-            nll_understocking__wgt(cur_time + 1 - 1) += g3l_understocking_total;
-            nll_understocking__weight(cur_time + 1 - 1) = (double)(1e+08);
+            if ( ! cur_year_projection ) {
+                nll += (double)(1e+08)*g3l_understocking_total;
+                nll_understocking__wgt(cur_time + 1 - 1) += g3l_understocking_total;
+                nll_understocking__weight(cur_time + 1 - 1) = (double)(1e+08);
+            }
         }
         if ( report_detail == 1 ) {
             detail_fish_imm__predby_f_surv.col(cur_time + 1 - 1) = as_numeric_arr(fish_imm__predby_f_surv);

@@ -79,6 +79,7 @@ actions <- list(
             REPORT(all_step_final)
             REPORT(all_cur_year_projection)
             REPORT(total_years)
+            REPORT(total_historical_steps)
         }))
 
 model_fn <- g3_to_r(actions)
@@ -109,6 +110,10 @@ ok(ut_cmp_identical(
 ok(ut_cmp_identical(
     attr(result, 'total_years'),
     1997L - 1990L + 1L), "total_years populated")
+ok(ut_cmp_identical(
+    attr(result, 'total_historical_steps'),
+    max(attr(result, 'all_time')[!attr(result, 'all_cur_year_projection')])), "total_historical_steps: Final non-projection step")
+ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 23L), "total_historical_steps populated")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 
@@ -143,6 +148,10 @@ ok_group('even steps', {
     ok(ut_cmp_identical(
         attr(result, 'total_years'),
         1999L - 1992L + 1L), "total_years populated")
+    ok(ut_cmp_identical(
+        attr(result, 'total_historical_steps'),
+        max(attr(result, 'all_time')[!attr(result, 'all_cur_year_projection')])), "total_historical_steps: Final non-projection step")
+    ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 23L), "total_historical_steps populated")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
@@ -177,6 +186,10 @@ ok_group("projection: Project_years = 4", {
     ok(ut_cmp_identical(
         attr(result, 'total_years'),
         1999L - 1992L + 1L + 4L), "total_years populated")
+    ok(ut_cmp_identical(
+        attr(result, 'total_historical_steps'),
+        max(attr(result, 'all_time')[!attr(result, 'all_cur_year_projection')])), "total_historical_steps: Final non-projection step")
+    ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 23L), "total_historical_steps populated")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
@@ -211,6 +224,10 @@ ok_group("projection: retro_years = 3", {
     ok(ut_cmp_identical(
         attr(result, 'total_years'),
         1999L - 1992L + 1L - 3L), "total_years populated")
+    ok(ut_cmp_identical(
+        attr(result, 'total_historical_steps'),
+        max(attr(result, 'all_time')[!attr(result, 'all_cur_year_projection')])), "total_historical_steps: Final non-projection step")
+    ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 14L), "total_historical_steps populated")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
@@ -305,6 +322,28 @@ ok_group("Short final year: final_year_steps = 1", {
     ok(ut_cmp_identical(
         attr(result, 'total_years'),
         as.integer(ceiling(test_total_steps / 3))), "total_years populated (NB: Ignores final_year_steps)")
+    ok(ut_cmp_identical(
+        attr(result, 'total_historical_steps'),
+        max(attr(result, 'all_time')[!attr(result, 'all_cur_year_projection')])), "total_historical_steps: Final non-projection step")
+    ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 21L), "total_historical_steps populated")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+})
+
+ok_group("Short final year with projection: final_year_steps = 1, project_years = 1", {
+    params <- attr(model_fn, 'parameter_template')
+    params$p_start_year <- 1992
+    params$p_end_year <- 1999
+    params$step_lengths <- c(4,4,4)
+    params$final_year_steps <- 1
+    params$project_years <- 1
+    result <- model_fn(params)
+
+    # 1992..1999 whole years, single (projected) step for 2000
+    ok(ut_cmp_identical(
+        as.vector(attr(result, 'all_cur_year_projection')),
+        c(rep(FALSE, 3 * (1999 - 1992 + 1)), TRUE)), "cur_year_projection populated")
+    ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 23L), "total_historical_steps: Final step of 1999, final_year_steps applies to projection")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
@@ -348,6 +387,10 @@ ok_group("1 year forecast from 2nd retro peel: retro_years = 2, project_years = 
     ok(ut_cmp_identical(
         attr(result, 'total_years'),
         as.integer(ceiling(test_total_steps / 3))), "total_years populated")
+    ok(ut_cmp_identical(
+        attr(result, 'total_historical_steps'),
+        max(attr(result, 'all_time')[!attr(result, 'all_cur_year_projection')])), "total_historical_steps: Final non-projection step")
+    ok(ut_cmp_identical(attr(result, 'total_historical_steps'), 17L), "total_historical_steps populated")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })

@@ -184,7 +184,8 @@ g3a_report_detail <- function (actions,
         g3a_report_history(
             actions = actions,
             var_re = paste(c(
-                '^.+_surveyindices_.+__params$',
+                '^.+_surveyindices_.+__params$',  # Deprecated, use __regression
+                '^.dist_.+_model__regression$',  # g3l_distribution regressions, e.g. surveyindices
                 '^step_lengths$',
                 '^_weight$',  # Likelihood component weightings
                 '^nll_.sparse_.*._(nll|obs_mean|obs_stddev|obs_n|model_sum|model_sqsum|model_n)$',  # Sparse data nll reports

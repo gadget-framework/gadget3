@@ -114,9 +114,10 @@ g3l_sparsesample_sumsquares <- function (
         if (any(!is.finite(weighting[finites]))) warning("g3l_sparsesample_sumsquares_stddev: 1/variance is NaN, use a custom weighing")
         return( ifelse(finites, weighting, 0) * (ifelse(finites, model_mean, 0) - ifelse(finites, obs_mean, 0))^2 )
     }, cpp = '[](vector<Type> model_mean, vector<Type> obs_mean, vector<Type> weighting) -> vector<Type> {
-        Eigen::Matrix<bool, Eigen::Dynamic, 1> finites = model_mean.isFinite() && obs_mean.isFinite() && weighting.isFinite();
+        Eigen::Array<bool, Eigen::Dynamic, 1> finites = model_mean.isFinite() && obs_mean.isFinite();
 
-        if ((!weighting.isFinite()).any()) Rf_warning("g3l_sparsesample_sumsquares_stddev: 1/variance is NaN, use a custom weighing");
+        if ((finites && !weighting.isFinite()).any()) Rf_warning("g3l_sparsesample_sumsquares_stddev: 1/variance is NaN, use a custom weighing");
+        finites = finites && weighting.isFinite();
         return(finites.select(weighting, 0) * (finites.select(model_mean, 1) - finites.select(obs_mean, 1)).pow(2) );
     }', depends = c('avoid_zero_vec'))
 
@@ -251,7 +252,9 @@ g3l_sparsesample <- function (
     }
 
     # Finally, apply function_f to results
-    out[[step_id(g3_action_order$initial, 'g3l_sparsesample', nll_name, 2)]] <- g3_step(f_substitute(~stock_with(nllstock, if (cur_time > total_steps) {
+    # NB: Run before any projection steps, so rows reached by projecting (e.g. into years removed by retro_years) are still 0/0 = NaN.
+    #     They are collected & reported afterwards, but not compared
+    out[[step_id(g3_action_order$initial, 'g3l_sparsesample', nll_name, 2)]] <- g3_step(f_substitute(~stock_with(nllstock, if (cur_time == total_historical_steps + 1L) {
         debug_label("Add nll for ", nllstock, "__obs vs ", nllstock, "__model")
         nllstock__weight <- weight
         nll <- nll + nllstock__weight * (function_f)
