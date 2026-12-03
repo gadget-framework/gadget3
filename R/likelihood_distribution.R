@@ -387,17 +387,19 @@ g3l_distribution <- function (
 
         regression_f <- f_substitute(~{
             debug_label(prefix, "Compare ", modelstock, " to ", obsstock)
-            if (weight > 0 && cur_time > total_steps) {
+            # NB: Run before any projection steps, so time points reached by projecting (e.g. into years removed by retro_years) are still NaN.
+            #     They are collected & reported afterwards, but not compared
+            if (weight > 0 && cur_time == total_historical_steps + 1L) {
                 stock_iterate(modelstock, stock_intersect(obsstock, g3_with(
                     cur_regression := function_f, {
                     stock_with(regstock, stock_ss(regstock__regression, regression = ) <- cur_regression)
                     modelstock__params[[1]] <- cur_regression[[2]]
                     modelstock__params[[2]] <- cur_regression[[3]]
                     nll <- nll + (weight) * cur_regression[[1]]
-                    # NB: Model has finished, so add to the final time step
+                    # NB: Add to the final non-projection time step
                     stock_with(nllstock, {
-                        stock_ss(nllstock__x, time = g3_idx(total_steps + 1L)) <- stock_ss(nllstock__x, time = g3_idx(total_steps + 1L)) + cur_regression[[1]]
-                        stock_ss(nllstock__weight, time = g3_idx(total_steps + 1L)) <- weight
+                        stock_ss(nllstock__x, time = g3_idx(total_historical_steps + 1L)) <- stock_ss(nllstock__x, time = g3_idx(total_historical_steps + 1L)) + cur_regression[[1]]
+                        stock_ss(nllstock__weight, time = g3_idx(total_historical_steps + 1L)) <- weight
                     })
                 })))
             }
@@ -417,7 +419,8 @@ g3l_distribution <- function (
         # Generic comparison step with __x instead of __num or __wgt
         compare_f <- g3_step(f_substitute(~{
             debug_label(prefix, "Compare ", modelstock, " to ", obsstock)
-            if (weight > 0 && done_aggregating_f) {
+            # NB: Time points the model reached by projecting (e.g. into years removed by retro_years) are reported, but not compared
+            if (weight > 0 && done_aggregating_f && !cur_year_projection) {
                 stock_iterate(modelstock, stock_intersect(obsstock, stock_intersect(nllstock, if (function_comare_f) g3_with(
                     cur_cdist_nll := function_f, {
                     nll <- nll + (weight) * cur_cdist_nll

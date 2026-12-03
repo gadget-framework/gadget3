@@ -79,3 +79,30 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
 })
+
+# NB: Project 2 years beyond the end of the data, so projection steps run after all data points are collected
+for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years, ", project_years = ", retro_years + 2), {
+    params <- attr(model_fn, 'parameter_template')
+    params['report_detail'] <- 1
+    params['retro_years'] <- retro_years
+    r0 <- model_fn(params)
+    params['project_years'] <- retro_years + 2
+    r <- model_fn(params)
+    # Years the model reaches by projecting
+    projected <- 2000:2005 > 2005 - retro_years
+
+    model_num <- attr(r, 'adist_surveyindices_linear_adist_model__num')
+    ok(ut_cmp_identical(
+        apply(is.nan(model_num), 'time', any),
+        setNames(rep(FALSE, 6), 2000:2005)), "__num: All years reported, including projected years")
+    ok(ut_cmp_identical(
+        apply(model_num, 'time', sum)[!projected],
+        apply(attr(r0, 'adist_surveyindices_linear_adist_model__num'), 'time', sum)[!projected]), "__num: Other years match project_years = 0")
+
+    for (n in c('adist_surveyindices_linear_adist_model__regression', 'adist_surveyindices_linear_adist_model__params', 'nll_adist_surveyindices_linear_adist__num')) {
+        ok(ut_cmp_identical(attr(r, n), attr(r0, n)), paste0(n, ": Projected years aren't part of the regression, matches project_years = 0"))
+    }
+    ok(ut_cmp_identical(as.vector(r), as.vector(r0)), "Total nll matches project_years = 0, both with and without report")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+})

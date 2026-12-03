@@ -6,9 +6,10 @@
 ## Bug fixes
 * g3l_distribution_surveyindices_*(): Survey indices were ignored when retro_years > 0, now fitted to the time points the model reaches #55
 * g3l_distribution_surveyindices_*(): With report = FALSE, survey indices were only fitted to the final time point
+* g3l_catchdistribution() / g3l_abundancedistribution(): With retro_years & project_years, time points the model reached by projecting (e.g. into the years removed by retro_years) were compared to the observations. They are still reported, but no longer part of the nll
 
 ## Breaking changes
-* g3l_distribution_surveyindices_*(): nll is added once the model has finished, rather than at the final data point. Model arrays are NaN for time points the model doesn't reach
+* g3l_distribution_surveyindices_*(): nll is added once the model has finished (or at the start of any projection), rather than at the final data point. Model arrays are NaN for time points the model doesn't reach
 * g3l_catchdistribution() / g3l_abundancedistribution(): Reported model arrays are NaN for time points the model doesn't reach (e.g. removed by retro_years), rather than 0
 
 ## Deprecated outputs
