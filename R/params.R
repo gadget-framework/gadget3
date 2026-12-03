@@ -192,10 +192,15 @@ g3_parameterized <- function(
     source <- find_public_call(sys.calls())
     if (length(source) > 0) out$source <- source
 
-    if (isTRUE(by_predator) || is.character(by_predator)) {
+    if (isFALSE(by_predator)) {
+        # No grouping by predator
+    } else if (isTRUE(by_predator) || is.character(by_predator)) {
         # Use stock_prepend() to do stock substitutions
         out <- substitute(stock_prepend(predstock, out, name_part = name_part), list(out = out, name_part = name_part(by_predator)))
-    }
+    } else if (g3_is_stock(by_predator) || (is.list(by_predator) && all(sapply(by_predator, g3_is_stock)))) {  # Group by explicit predators
+        if (g3_is_stock(by_predator)) by_predator <- list(by_predator)
+        out <- substitute(stock_prepend(predator_extra, out), list(out = out, predator_extra = stock_common_part(by_predator)))
+    } else stop('Unknown by_predator parameter, should be FALSE, TRUE, a name_part or list of stocks')
 
     if (!is.null(stock_extra)) {
         out <- substitute(stock_prepend(stock_extra, out), list(out = out, stock_extra = stock_extra))
