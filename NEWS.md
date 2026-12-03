@@ -11,6 +11,7 @@
 ## Breaking changes
 * g3l_distribution_surveyindices_*(): nll is added once the model has finished (or at the start of any projection), rather than at the final data point. Model arrays are NaN for time points the model doesn't reach
 * g3l_catchdistribution() / g3l_abundancedistribution(): Reported model arrays are NaN for time points the model doesn't reach (e.g. removed by retro_years), rather than 0
+* g3l_understocking(): Projected years (e.g. the years removed by retro_years) no longer contribute to the nll
 
 ## Deprecated outputs
 These outputs are still reported, but will be removed in a future version.

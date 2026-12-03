@@ -435,3 +435,45 @@ ok_group("run_f disabling", {
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
+
+ok_group("g3l_understocking: retro_years / project_years: Projected years don't contribute to nll", {
+    st <- g3_stock('st', seq(10, 50, 10)) %>% g3s_livesonareas(areas[c('a')])
+    fl <- g3_fleet('fl') %>% g3s_livesonareas(areas[c('a')])
+    actions <- list(
+        g3a_time(2000, 2005),
+        gadget3:::g3a_initialconditions_manual(st, ~10 + 0 * st__midlen, ~100 + 0 * st__midlen),
+        # NB: 5000 biomass at start, so 700/year overconsumes in the 8th year
+        g3a_predate_fleet(fl, list(st),
+            suitabilities = list(st = ~1 + 0 * stock__midlen),
+            catchability_f = g3a_predate_catchability_totalfleet(~700 + 0 * area)),
+        g3l_understocking(list(st), nll_breakdown = TRUE),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood(),
+        list('999' = g3_formula(quote({
+            total_overcons <- total_overcons + st__overconsumption
+            REPORT(total_overcons)
+        }), total_overcons = 0.0)))
+    model_fn <- g3_to_r(actions)
+    model_cpp <- g3_to_tmb(actions)
+
+    for (yrs in list(c(retro = 0, project = 2), c(retro = 1, project = 3))) {
+        params <- attr(model_fn, 'parameter_template')
+        params$retro_years <- yrs[['retro']]
+        result0 <- model_fn(params)
+        r0 <- attributes(result0)
+        params$project_years <- yrs[['project']]
+        result <- model_fn(params)
+        r <- attributes(result)
+        test_name <- paste0("retro_years = ", yrs[['retro']], ", project_years = ", yrs[['project']], ": ")
+
+        ok(r0$total_overcons == 0, paste0(test_name, "No overconsumption with project_years = 0"))
+        ok(r$total_overcons > 0, paste0(test_name, "Overconsumption in projected years"))
+        ok(ut_cmp_identical(unattr(result), unattr(result0)), paste0(test_name, "nll: Matches project_years = 0"))
+        ok(ut_cmp_identical(
+            r$nll_understocking__wgt[names(r0$nll_understocking__wgt)],
+            r0$nll_understocking__wgt), paste0(test_name, "nll_understocking__wgt: Historical years match project_years = 0"))
+        ok(all(r$nll_understocking__wgt[!(names(r$nll_understocking__wgt) %in% names(r0$nll_understocking__wgt))] == 0), paste0(test_name, "nll_understocking__wgt: Projected years 0"))
+    }
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+})
