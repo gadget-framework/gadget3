@@ -129,10 +129,11 @@ ok_group("g3l_distribution_sumofsquares", {
     expected_nll <- 0
     for (age in 3:4) for (length in 1:5) {
         # Proportion compared to others in age group, for that length
+        # NB: The model uses avoid_zero() on totals, which differs from sum() when totals are small
         expected_nll <- expected_nll + (
             # Proportion compared to others in this length group
-            modeldata[length, age] / sum(modeldata[length, c(3,4)]) -
-            obsdata[obsdata$age == age & obsdata$length == length, 'number'] / sum(obsdata[obsdata$length == length, 'number'])
+            modeldata[length, age] / g3_avoid_zero(sum(modeldata[length, c(3,4)])) -
+            obsdata[obsdata$age == age & obsdata$length == length, 'number'] / g3_avoid_zero(sum(obsdata[obsdata$length == length, 'number']))
         ) ** 2
     }
     ok(ut_cmp_equal(as.numeric(r), expected_nll), "g3l_distribution_sumofsquares statified over length")
