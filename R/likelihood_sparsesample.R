@@ -252,7 +252,9 @@ g3l_sparsesample <- function (
     }
 
     # Finally, apply function_f to results
-    out[[step_id(g3_action_order$initial, 'g3l_sparsesample', nll_name, 2)]] <- g3_step(f_substitute(~stock_with(nllstock, if (cur_time > total_steps) {
+    # NB: Run before any projection steps, so rows reached by projecting (e.g. into years removed by retro_years) are still 0/0 = NaN.
+    #     They are collected & reported afterwards, but not compared
+    out[[step_id(g3_action_order$initial, 'g3l_sparsesample', nll_name, 2)]] <- g3_step(f_substitute(~stock_with(nllstock, if (cur_time == total_historical_steps + 1L) {
         debug_label("Add nll for ", nllstock, "__obs vs ", nllstock, "__model")
         nllstock__weight <- weight
         nll <- nll + nllstock__weight * (function_f)
