@@ -225,6 +225,22 @@ ok(ut_cmp_identical(param_tmpl(
     "had_m_imm.is.paramut.stockfleetcty",
     NULL)), "by_predator: Can combine with by_stock")
 
+ok(ut_cmp_identical(param_tmpl(
+    g3_parameterized('paramut.other', by_predator = g3_fleet(c(country = 'no', 'comm'))),
+    g3_parameterized('paramut.stockother', by_predator = list(g3_fleet(c(country = 'no', 'comm'))), by_stock = TRUE),
+    g3_parameterized('paramut.common', by_predator = list(
+        g3_fleet(c(country = 'no', 'comm')),
+        g3_fleet(c(country = 'fo', 'comm')) ), by_stock = 'species'),
+    NULL)$switch, c(
+    "no_comm.paramut.other",
+    "had_m_imm.no_comm.paramut.stockother",
+    "had.comm.paramut.common",
+    NULL)), "by_predator: Can give a fleet or list of fleets, using their common name parts instead of the current predator")
+
+ok(ut_cmp_error(
+    g3_parameterized('paramut', by_predator = list("comm")),
+    "by_predator"), "by_predator: Unknown values are an error")
+
 ok_group("by_area") ##########
 ok(ut_cmp_identical(param_tmpl(
     g3_parameterized('paramut', by_stock = TRUE, by_area = TRUE, by_year = TRUE),
