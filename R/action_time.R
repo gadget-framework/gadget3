@@ -14,6 +14,7 @@
 # - cur_step_final: TRUE iff this is the final step of the year
 # - total_steps: Total # of iterations before model stops
 # - total_years: Total # of years before model stops
+# - total_historical_steps: Final iteration that isn't a projection, i.e. the next iteration is the first projection step or the model has finished
 g3a_time <- function(
         start_year,
         end_year,
@@ -63,6 +64,11 @@ g3a_time <- function(
             # NB: retro_years / project_years are parameters, so will be Type
             retro_years = if (have_retro_years) quote (as_integer(retro_years)) else 0L,
             project_years = if (have_projection_years) quote(as_integer(project_years)) else 0L)))
+    total_historical_steps <- g3_global_formula(init_val = f_substitute(
+        # NB: The model may finish before projection starts, if final_year_steps is less than a full year
+        ~as_integer(min(total_steps, length(step_lengths) * (end_year - retro_years - start_year + 1L) - 1L)),
+        list(
+            retro_years = if (have_retro_years) quote(as_integer(retro_years)) else 0L )))
     nll <- 0.0
 
     out <- new.env(parent = emptyenv())
@@ -90,6 +96,7 @@ g3a_time <- function(
     assign("step_lengths", step_lengths, envir = environment(out[[step_id(run_at)]]))
     assign("end_year", end_year, envir = environment(out[[step_id(run_at)]]))
     assign("total_years", total_years, envir = environment(out[[step_id(run_at)]]))
+    assign("total_historical_steps", total_historical_steps, envir = environment(out[[step_id(run_at)]]))
 
     # Generate micro-model to build labels per year/step
     gen_dimnames <- g3_to_r(c(as.list(out), list("5" = g3_formula(quote({
