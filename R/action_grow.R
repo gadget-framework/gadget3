@@ -180,8 +180,6 @@ g3a_grow_impl_bbinom <- function (
         dim(val) <- c(na,n + 1)
         return(val)
     }, cpp = '[](vector<Type> delt_l, int binn, Type beta) -> array<Type> {
-        using namespace Eigen;
-
         vector<Type> alpha_1 = (beta * delt_l) / (binn - delt_l);
 
         // possible length growth

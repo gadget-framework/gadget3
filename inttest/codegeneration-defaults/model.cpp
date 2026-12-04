@@ -241,8 +241,6 @@ Type objective_function<Type>::operator() () {
     return base_ar * (extra_ar.replicate(base_ar.size() / extra_ar.size(), 1));
 };
     auto growth_bbinom = [](vector<Type> delt_l, int binn, Type beta) -> array<Type> {
-        using namespace Eigen;
-
         vector<Type> alpha_1 = (beta * delt_l) / (binn - delt_l);
 
         // possible length growth
@@ -436,7 +434,7 @@ Type objective_function<Type>::operator() () {
 
                 {
                     fish__num.col(fish__age_idx).col(fish__area_idx) = ren_dnorm*(double)(10000)*factor;
-                    fish__wgt.col(fish__age_idx).col(fish__area_idx) = fish__walpha*(fish__midlen).pow(fish__wbeta);
+                    fish__wgt.col(fish__age_idx).col(fish__area_idx) = fish__walpha*(fish__midlen).unaryExpr([&](Type v) -> Type { return pow(v, (Type)fish__wbeta); });
                 }
             }
         }
@@ -623,7 +621,7 @@ Type objective_function<Type>::operator() () {
         {
             auto growth_delta_l = (fish__growth_lastcalc == std::floor(cur_step_size*12) ? fish__growth_l : (fish__growth_l = growth_bbinom(avoid_zero(avoid_zero((fish__Linf - fish__midlen)*((double)(1) - exp(-(fish__K)*cur_step_size))) / fish__plusdl), 5, avoid_zero(fish__bbin))));
 
-            auto growth_delta_w = (fish__growth_lastcalc == std::floor(cur_step_size*12) ? fish__growth_w : (fish__growth_w = (g3a_grow_vec_rotate((fish__midlen).pow(fish__wbeta), 5 + 1) - g3a_grow_vec_extrude((fish__midlen).pow(fish__wbeta), 5 + 1))*fish__walpha));
+            auto growth_delta_w = (fish__growth_lastcalc == std::floor(cur_step_size*12) ? fish__growth_w : (fish__growth_w = (g3a_grow_vec_rotate((fish__midlen).unaryExpr([&](Type v) -> Type { return pow(v, (Type)fish__wbeta); }), 5 + 1) - g3a_grow_vec_extrude((fish__midlen).unaryExpr([&](Type v) -> Type { return pow(v, (Type)fish__wbeta); }), 5 + 1))*fish__walpha));
 
             auto growthmat_w = g3a_grow_matrix_wgt(growth_delta_w);
 
@@ -671,7 +669,7 @@ Type objective_function<Type>::operator() () {
 
                     {
                         fish__renewalnum.col(fish__age_idx).col(fish__area_idx) = ren_dnorm*(double)(10000)*factor;
-                        fish__renewalwgt.col(fish__age_idx).col(fish__area_idx) = fish__walpha*(fish__midlen).pow(fish__wbeta);
+                        fish__renewalwgt.col(fish__age_idx).col(fish__area_idx) = fish__walpha*(fish__midlen).unaryExpr([&](Type v) -> Type { return pow(v, (Type)fish__wbeta); });
                         // Add result to fish;
                         fish__wgt.col(fish__age_idx).col(fish__area_idx) = ratio_add_pop(fish__wgt.col(fish__age_idx).col(fish__area_idx), fish__num.col(fish__age_idx).col(fish__area_idx), fish__renewalwgt.col(fish__age_idx).col(fish__area_idx), fish__renewalnum.col(fish__age_idx).col(fish__area_idx));
                         fish__num.col(fish__age_idx).col(fish__area_idx) += fish__renewalnum.col(fish__age_idx).col(fish__area_idx);
