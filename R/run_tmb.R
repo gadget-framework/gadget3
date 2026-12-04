@@ -462,6 +462,12 @@ cpp_code <- function(in_call, in_envir, indent = "\n    ", statement = FALSE, ex
                 # NB: exponent needs to be (Type), regular (int) isn't allowed
                 "(Type)", cpp_code(in_call[[3]], in_envir, next_indent), ")"))
         }
+        if ( value_is_scalar(in_call[[3]]) && !is.numeric(in_call[[3]]) ) {
+            # Eigen >= 5's .pow() only takes a numeric exponent, not a (Type) one: pow() each value instead
+            return(paste0(
+                "(", cpp_code(in_call[[2]], in_envir, next_indent), ").unaryExpr([&](Type v) -> Type { return pow(v, ",
+                "(Type)", cpp_code(in_call[[3]], in_envir, next_indent), "); })" ))
+        }
         # Use .pow(), as "auto x = 10 * pow(vec, (Type)2)" does odd things
         return(paste0(
             "(", cpp_code(in_call[[2]], in_envir, next_indent), ").pow(",

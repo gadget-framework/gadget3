@@ -235,7 +235,7 @@ g3l_sparsesample <- function (
                 measurement := st_measurement_f,
                 quantity := st_quantity_f, {
             stock_ss(nllstock__model_sum, vec = single) <- stock_ss(nllstock__model_sum, vec = single) + meas_sum(measurement * quantity)
-            stock_ss(nllstock__model_sqsum, vec = single) <- stock_ss(nllstock__model_sqsum, vec = single) + meas_sum((measurement)^2 * quantity)
+            stock_ss(nllstock__model_sqsum, vec = single) <- stock_ss(nllstock__model_sqsum, vec = single) + meas_sum(measurement * measurement * quantity)
             stock_ss(nllstock__model_n, vec = single) <- stock_ss(nllstock__model_n, vec = single) + meas_sum(quantity)
         })))), list(
             st_measurement_f = st_measurement_f,
