@@ -119,6 +119,13 @@ g3_distribution_preview(
 
     This will be adapted to compare either number (\var{modelstock__num}) or weight (\var{modelstock__wgt})
     depending on what columns \var{obs_data} has.
+
+    The likelihood component, its reports and weight parameter are named after the function that made
+    \var{function_f}, e.g. \code{cdist_sumofsquares_\var{nll_name}}.
+    To name your own \var{function_f}, set the \code{function_f_name} attribute, e.g.
+    \code{attr(out, "function_f_name") <- "mysumofsquares"}.
+    Without it, it's named after the function called as \var{function_f} (without underscores),
+    else \code{custom}.
   }
   \item{transform_fs}{
     A list of dimension names to either formula objects or list of stock names to formula objects

@@ -263,6 +263,49 @@ multinomial_data$number <- floor(runif(length(multinomial_data$year), min=100, m
 surveyindices_data <- expand.grid(year = 1999:2000, step = c(1, 2))
 surveyindices_data$number <- floor(runif(length(surveyindices_data$year), min=100, max=999))
 
+ok_group("g3l_distribution: nll_name from function_f", {
+    nll_name <- function (actions) unique(trimws(vapply(strsplit(names(actions), ":"), function (x) x[[3]], character(1))))
+
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, g3l_distribution_sumofsquares())),
+        "cdist_sumofsquares_x"), "Named after function_f call")
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, gadget3::g3l_distribution_sumofsquares())),
+        "cdist_sumofsquares_x"), "Named after function_f call, with namespace")
+    my_ss <- function () g3l_distribution_sumofsquares()
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, my_ss())),
+        "cdist_sumofsquares_x"), "function_f from a wrapper function: Named after the g3l_distribution_* function, not the wrapper")
+    my_f <- function () ~sum(stock_ss(modelstock__x))
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, my_f())),
+        "cdist_myf_x"), "function_f from a custom function: Named after function_f call, without underscores")
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, stats::formula("~sum(stock_ss(modelstock__x))"))),
+        "cdist_formula_x"), "function_f from a custom function, with namespace: Named after the function")
+
+    f <- g3l_distribution_sumofsquares(over = c('area', 'length'))
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, function_f = f)),
+        "cdist_sumofsquares_x"), "function_f in a variable: Named after the function that made it")
+    ok(ut_cmp_identical(
+        nll_name(eval(bquote(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, function_f = .(f))))),
+        "cdist_sumofsquares_x"), "function_f spliced into call: Named after the function that made it")
+    f <- g3l_distribution_surveyindices_log(beta = NULL)
+    ok(ut_cmp_identical(
+        nll_name(g3l_abundancedistribution('x', surveyindices_data, stocks = list(prey_a), area_group = areas, function_f = f)),
+        "adist_surveyindices_log_x"), "function_f in a variable: Named after the function that made it, not the one it calls")
+
+    f <- ~sum(stock_ss(modelstock__x))
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, function_f = f)),
+        "cdist_custom_x"), "function_f a plain formula in a variable: custom")
+    attr(f, "function_f_name") <- "mysumofsquares"
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, function_f = f)),
+        "cdist_mysumofsquares_x"), "function_f with a function_f_name attribute: Named after it")
+})
+
 # Can't make catchdistribution without fleets
 ok(ut_cmp_error(g3l_catchdistribution(
     'utcd',

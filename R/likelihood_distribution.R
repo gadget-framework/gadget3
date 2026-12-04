@@ -1,5 +1,20 @@
 call_append <- function (call, extra) as.call(c(as.list(call), extra))
 
+# Name of a likelihood function_f, for nll names: the name its g3l_distribution_*() /
+# g3l_sparsesample_*() function set, else the function called (without underscores), else "custom"
+# - function_f_call: substitute(function_f), the code given as function_f
+likelihood_function_name <- function (function_f, function_f_call) {
+    attr_name <- attr(function_f, 'function_f_name')
+    if (!is.null(attr_name)) return(attr_name)
+
+    # NB: tail() strips any namespace from function name
+    if (is.call(function_f_call)) {
+        return(gsub("_+", "", tail(as.character(function_f_call[[1]]), 1)))
+    }
+
+    return("custom")
+}
+
 dist_prop <- function (var_name, over) {
     var_sym <- as.symbol(var_name)
     length_idx_sym <- as.symbol("default")
@@ -35,6 +50,7 @@ g3l_distribution_sumofsquares <- function (
     #     auto-drop-to-scalar from convert_subset(), but that's going to require a
     #     lot of debugging
     if (!('length' %in% over)) out <- f_substitute(quote(sum(out)), list(out = out))
+    attr(out, 'function_f_name') <- "sumofsquares"
     return(out)
 }
 
@@ -54,9 +70,11 @@ g3l_distribution_multinomial <- function (epsilon = 10) {
                 dist = quote(stock_ss(modelstock__x)),
                 epsilon = epsilon))
 
-    f_substitute(~2 * (likely + sumlog), list(
+    out <- f_substitute(~2 * (likely + sumlog), list(
         likely = likely,
         sumlog = sumlog))
+    attr(out, 'function_f_name') <- "multinomial"
+    return(out)
 }
 
 g3l_distribution_multivariate <- function (rho_f, sigma_f, over = c('area')) {
@@ -69,7 +87,7 @@ g3l_distribution_multivariate <- function (rho_f, sigma_f, over = c('area')) {
        return SCALE(AR1(rho), sigma)(x);
     }')
 
-    f_substitute(~multivariate_fn(
+    out <- f_substitute(~multivariate_fn(
             modelstock_prop - obsstock_prop,
             rho_f,
             sigma_f), list(
@@ -77,6 +95,8 @@ g3l_distribution_multivariate <- function (rho_f, sigma_f, over = c('area')) {
                 obsstock_prop = dist_prop("obsstock__x", c('time', over)),
                 rho_f = rho_f,
                 sigma_f = sigma_f))
+    attr(out, 'function_f_name') <- "multivariate"
+    return(out)
 }
 
 g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NULL) {
@@ -100,20 +120,31 @@ g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NU
             intercept_f = if (is.null(alpha)) NaN else alpha,
             slope_f = if (is.null(beta)) NaN else beta))
     attr(out, 'regression') <- TRUE
+    attr(out, 'function_f_name') <- "surveyindices"
     return(out)
 }
-g3l_distribution_surveyindices_log <- function (alpha = NULL, beta = 1) g3l_distribution_surveyindices('log', alpha, beta)
-g3l_distribution_surveyindices_linear <- function (alpha = NULL, beta = 1) g3l_distribution_surveyindices('linear', alpha, beta)
+g3l_distribution_surveyindices_log <- function (alpha = NULL, beta = 1) {
+    out <- g3l_distribution_surveyindices('log', alpha, beta)
+    attr(out, 'function_f_name') <- "surveyindices_log"
+    return(out)
+}
+g3l_distribution_surveyindices_linear <- function (alpha = NULL, beta = 1) {
+    out <- g3l_distribution_surveyindices('linear', alpha, beta)
+    attr(out, 'function_f_name') <- "surveyindices_linear"
+    return(out)
+}
 
 # i.e. catchinkilo's sumofsquares
 g3l_distribution_sumofsquaredlogratios <- function (epsilon = 10) {
-    f_substitute(quote(
+    out <- f_substitute(quote(
         sum((
             log(stock_ss(obsstock__x) + epsilon) -
             log(stock_ss(modelstock__x) + epsilon)
         ) ** 2)
     ), list(
         epsilon = epsilon))
+    attr(out, 'function_f_name') <- "sumofsquaredlogratios"
+    return(out)
 }
 
 g3_distribution_preview <- function (
@@ -232,9 +263,7 @@ g3l_distribution <- function (
     if (this_name == "g3l_catchdistribution" && length(fleetpreds) == 0) stop("fleets/predators must be supplied for g3l_catchdistribution")
     if (this_name == "g3l_abundancedistribution" && length(fleetpreds) > 0) stop("fleets/predators must not be supplied for g3l_abundancedistribution")
 
-    # Find name of function user called, and g3l_substitution function used
-    function_f_name <- if (is.call(substitute(function_f))) as.character(substitute(function_f)[[1]]) else "custom"
-    function_f_name <- gsub("^g3l_distribution_", "", function_f_name)
+    function_f_name <- likelihood_function_name(function_f, substitute(function_f))
 
     # Add our called name / function name to labels & nll_name
     prefix <- paste0(this_name, "_", function_f_name, ": ")
