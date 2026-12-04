@@ -65,6 +65,13 @@ g3l_sparsesample(
   \item{function_f}{
     A \link{formula} to compare \var{obs_df} to predicted values generated via \var{transform_f} and generate nll,
     defined by one of the \var{g3l_sparsesample_}* functions.
+
+    The likelihood component, its reports and weight parameter are named after the function that made
+    \var{function_f}, e.g. \code{asparse_linreg_\var{nll_name}}.
+    To name your own \var{function_f}, set the \code{function_f_name} attribute (without underscores), e.g.
+    \code{attr(out, "function_f_name") <- "mylinreg"}.
+    Without it, it's named after the function called as \var{function_f} (without underscores),
+    else \code{custom}.
   }
   \item{predstocks}{
     A list of \code{\link{g3_stock}} predator or fleet objects.

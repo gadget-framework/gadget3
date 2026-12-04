@@ -50,6 +50,38 @@ obs_flc_df$mean <- runif(nrow(obs_flc_df), min = 10, max = 1000)
 obs_flc_df$stddev <- runif(nrow(obs_flc_df), min = 0.01, max = 0.1)
 obs_flc_df$number <- as.integer(runif(nrow(obs_flc_df), min = 10, max = 10))
 
+ok_group("g3l_sparsesample: nll_name from function_f", {
+    nll_name <- function (actions) unique(sub("__.*", "", grep("^nll_.sparse_", unlist(lapply(actions, all.vars)), value = TRUE)))
+
+    ok(ut_cmp_identical(
+        nll_name(g3l_sparsesample("x", obs_ss_df, list(st), function_f = g3l_sparsesample_sumsquares())),
+        "nll_asparse_sumsquares_x"), "Named after function_f call")
+    ok(ut_cmp_identical(
+        nll_name(g3l_sparsesample("x", obs_ss_df, list(st), function_f = gadget3::g3l_sparsesample_sumsquares())),
+        "nll_asparse_sumsquares_x"), "Named after function_f call, with namespace")
+    ok(ut_cmp_identical(
+        nll_name(g3l_sparsesample("x", obs_ss_df, list(st))),
+        "nll_asparse_linreg_x"), "Default function_f: Named after the default's call")
+
+    f <- g3l_sparsesample_sumsquares(weighting = 'obs_stddev')
+    ok(ut_cmp_identical(
+        nll_name(g3l_sparsesample("x", obs_ss_df, list(st), function_f = f)),
+        "nll_asparse_sumsquares_x"), "function_f in a variable: Named after the function that made it")
+    f <- g3l_sparsesample_linreg(fit = "linear")
+    ok(ut_cmp_identical(
+        nll_name(eval(bquote(g3l_sparsesample("x", obs_ss_df, list(st), function_f = .(f))))),
+        "nll_asparse_linreg_x"), "function_f spliced into call: Named after the function that made it")
+
+    f <- ~sum(nllstock__nll[] <- nllstock__obs_mean)
+    ok(ut_cmp_identical(
+        nll_name(g3l_sparsesample("x", obs_ss_df, list(st), function_f = f)),
+        "nll_asparse_custom_x"), "function_f a plain formula in a variable: custom")
+    attr(f, "function_f_name") <- "mylinreg"
+    ok(ut_cmp_identical(
+        nll_name(g3l_sparsesample("x", obs_ss_df, list(st), function_f = f)),
+        "nll_asparse_mylinreg_x"), "function_f with a function_f_name attribute: Named after it")
+})
+
 actions <- list(
     g3a_time(1990, 1994, c(6,6)),
     g3a_otherfood(st,

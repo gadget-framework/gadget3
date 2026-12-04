@@ -87,14 +87,16 @@ g3l_sparsesample_linreg <- function (
 
     nllstock__nll <- c(nll = 0.0, intercept = 0.0, slope = 0.0)
     regression_linear <- regression_linear  # Make sure regression_linear is in environment
-    return(f_substitute(
+    out <- f_substitute(
         ~(nllstock__nll[] <- regression_linear(N, I, intercept_f, slope_f))[[1]],
         list(
             N = N,
             I = I,
             # NB: Can't use NULL in C++, Use NaN instead
             intercept_f = if (is.null(intercept)) NaN else intercept,
-            slope_f = if (is.null(slope)) NaN else slope)) )
+            slope_f = if (is.null(slope)) NaN else slope))
+    attr(out, 'function_f_name') <- "linreg"
+    return(out)
 }
 
 g3l_sparsesample_sumsquares <- function (
@@ -122,14 +124,16 @@ g3l_sparsesample_sumsquares <- function (
     }', depends = c('avoid_zero_vec'))
 
     # NB: We don't define nllstock__nll, so g3l_sparsesample will define a g3_stock_instance()
-    return(f_substitute(
+    out <- f_substitute(
         ~sum(nllstock__nll[] <- g3l_sparsesample_sumsquares_stddev(
             nllstock__model_sum/nllstock__model_n,
             nllstock__obs_mean,
             weighting_f * nllstock__obs_n )),
         list(
             weighting_f = weighting_f,
-            end = NULL )))
+            end = NULL ))
+    attr(out, 'function_f_name') <- "sumsquares"
+    return(out)
 }
 
 g3l_sparsesample <- function (
@@ -151,9 +155,7 @@ g3l_sparsesample <- function (
     stopifnot(is.list(predstocks) && all(sapply(predstocks, g3_is_stock)))
     out <- new.env(parent = emptyenv())
 
-    # Find name of function user called, and g3l_substitution function used
-    function_f_name <- if (is.call(substitute(function_f))) as.character(substitute(function_f)[[1]]) else "custom"
-    function_f_name <- gsub("^g3l_sparsesample_|_+", "", function_f_name)
+    function_f_name <- likelihood_function_name(function_f, substitute(function_f))
 
     # nll_(csparse|asparse)_(function_f_name)_(nll_name)__(mean|stddev|obs_n|sum|sqsum|model_n)
     # nll_(csparse|asparse)_(function_f_name)_(nll_name)__nll

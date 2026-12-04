@@ -300,6 +300,10 @@ ok_group("g3l_distribution: nll_name from function_f", {
     ok(ut_cmp_identical(
         nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, function_f = f)),
         "cdist_custom_x"), "function_f a plain formula in a variable: custom")
+    attr(f, "function_f_name") <- "mysumofsquares"
+    ok(ut_cmp_identical(
+        nll_name(g3l_catchdistribution('x', cd_data, list(fleet_abc), list(prey_a), area_group = areas, function_f = f)),
+        "cdist_mysumofsquares_x"), "function_f with a function_f_name attribute: Named after it")
 })
 
 # Can't make catchdistribution without fleets
