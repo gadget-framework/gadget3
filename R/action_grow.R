@@ -318,9 +318,13 @@ g3a_grow_apply <- g3_native(r = function (growth.matrix, wgt.matrix, input_num, 
 
     # Sum together all length group brackets for both length & weight
     growth.matrix.sum <- colSums(growth.matrix)
+    wgt.out <- colSums(wgt.matrix) / avoid_zero(growth.matrix.sum)
+    # Length groups nothing grew into keep their previous mean weight, rather than becoming 0
+    empty <- which(growth.matrix.sum == 0)
+    wgt.out[empty] <- input_wgt[empty]
     return(array(c(
         growth.matrix.sum,
-        colSums(wgt.matrix) / avoid_zero(growth.matrix.sum) ), dim = c(na, 2)))
+        wgt.out ), dim = c(na, 2)))
 }, cpp = '[](matrix<Type> growth_matrix, matrix<Type> weight_matrix, vector<Type> input_num, vector<Type> input_wgt) -> array<Type> {
     int total_lgs = growth_matrix.cols(); // # Length groups
 
@@ -333,6 +337,9 @@ g3a_grow_apply <- g3_native(r = function (growth.matrix, wgt.matrix, input_num, 
     array<Type> combined(total_lgs,2);
     combined.col(0) = growth_matrix.colwise().sum();
     combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero(growth_matrix.colwise().sum()).array().transpose();
+    // Length groups nothing grew into keep their previous mean weight, rather than becoming 0
+    // NB: TMB evaluates both branches, so the division above still needs avoid_zero()
+    for (int i = 0; i < total_lgs; i++) combined(i, 1) = CppAD::CondExpEq(combined(i, 0), (Type)0.0, input_wgt(i), combined(i, 1));
     return combined;
 }', depends = c("avoid_zero"))
 
