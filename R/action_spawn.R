@@ -196,7 +196,8 @@ g3a_spawn <- function(
             # sum(*__spawnednum) is roughly equivalent to Spawner::Storage
             # Spawner::Storage spawns into a union of output stocks first, we spawn directly to output stocks
             stock_iterate(stock, if (run_f && renew_into_f && output_stock_cond) {
-                stock_ss(stock__spawnednum) <- exp(-(((stock__midlen - mean_f) * (1 / stddev_f)) ** 2) * 0.5)
+                # NB: avoid_zero(stddev_f), as with g3a_renewal_len_dnorm(), so stddev_f = 0 doesn't give NaN
+                stock_ss(stock__spawnednum) <- exp(-(((stock__midlen - mean_f) * (1 / avoid_zero(stddev_f))) ** 2) * 0.5)
             })
             extension_point
             debug_trace("Scale total spawned stock by total to spawn in cycle")
