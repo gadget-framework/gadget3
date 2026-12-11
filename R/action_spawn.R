@@ -201,8 +201,10 @@ g3a_spawn <- function(
             extension_point
             debug_trace("Scale total spawned stock by total to spawn in cycle")
             # __offspringnum eqivalent to calcRecruitNumber()
+            # NB: normalize_vec(), as with g3a_renewal_len_dnorm(). Its avoid_zero() floor means a
+            #     distribution mostly outside the stock's length range is (mostly) dropped
             stock_with(parent_stock, stock_with(stock,
-                stock__spawnednum <- (stock__spawnednum / avoid_zero(sum(stock__spawnednum))) * sum(parent_stock__offspringnum) * output_ratio))
+                stock__spawnednum <- normalize_vec(stock__spawnednum) * sum(parent_stock__offspringnum) * output_ratio))
             stock_iterate(stock, if (run_f && renew_into_f && output_stock_cond) {
                 stock_ss(stock__spawnedwgt) <- (alpha_f) * stock__midlen ** (beta_f)
                 stock_combine_subpop(stock_ss(stock__num), stock_ss(stock__spawnednum))
