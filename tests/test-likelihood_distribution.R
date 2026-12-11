@@ -19,6 +19,7 @@ cmp_grep <- function (a, ...) {
 
 # NB: Name has to be different, or it gets sucked into the model
 g3_avoid_zero <- g3_env$avoid_zero
+g3_avoid_zero_div <- g3_env$avoid_zero_div
 g3_logspace_add <- g3_env$logspace_add
 g3_lgamma_vec <- lgamma
 
@@ -139,6 +140,70 @@ ok_group("g3l_distribution_sumofsquares", {
     ok(ut_cmp_equal(as.numeric(r), expected_nll), "g3l_distribution_sumofsquares statified over length")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+})
+
+ok_group("g3l_distribution_sumofsquares: Small & zero totals", {
+    prey_a <- g3_stock('prey_a', seq(1, 5, by = 1)) %>% g3s_age(3,4)
+    prey_a__init <- g3_stock_instance(prey_a)
+    prey_a__init[] <- runif(length(prey_a__init))
+    prey_a__init[2,] <- prey_a__init[2,] * 1e-8  # Tiny total, well below avoid_zero()'s floor
+    prey_a__init[4,] <- prey_a__init[4,] * 1e-300  # Smaller still
+    prey_a__init[5,] <- 0  # No fish in this length group
+    obsdata <- expand.grid(
+        year = 2000,
+        length = seq(1, 5, by = 1),
+        age = 3:4)
+    obsdata$number <- runif(nrow(obsdata))
+    obsdata[obsdata$length == 3, 'number'] <- 0  # Nothing observed in this length group
+    actions <- list(
+        g3a_time(2000, 2000),
+        gadget3:::g3a_initialconditions_manual(prey_a,
+            # NB: A parameter by age, so the nll has a gradient
+            num_f = g3_formula(
+                stock_ss(prey_a__init) * g3_param_table('mult', data.frame(age = 3:4), value = 1),
+                prey_a__init = prey_a__init),
+            wgt_f = 10),
+        g3l_abundancedistribution("adist",
+            obsdata,
+            function_f = g3l_distribution_sumofsquares(over = c("area", "length")),
+            stocks = list(prey_a),
+            report = TRUE ),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood() )
+    model_fn <- g3_to_r(actions)
+    model_cpp <- g3_to_tmb(actions, trace = FALSE)
+
+    params <- attr(model_fn, 'parameter_template')
+    params$mult.3 <- 2
+    r <- model_fn(params)
+
+    # Proportions within each length group, using the true totals. 0/0 is 0
+    model_n <- prey_a__init * rep(c(2, 1), each = 5)
+    obs_n <- matrix(obsdata$number, ncol = 2)
+    prop <- function (x) { out <- x / rowSums(x) ; out[is.nan(out)] <- 0 ; out }
+    expected_nll <- sum((prop(model_n) - prop(obs_n)) ** 2)
+    ok(ut_cmp_equal(as.numeric(r), expected_nll), "nll matches hand calculation with true totals")
+    ok(!isTRUE(all.equal(
+        as.numeric(r),
+        sum((model_n / g3_avoid_zero(rowSums(model_n)) - obs_n / g3_avoid_zero(rowSums(obs_n))) ** 2) )),
+        "avoid_zero() totals would give a different nll")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+
+    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+        param_tbl <- attr(model_cpp, 'parameter_template')
+        param_tbl$value[names(params)] <- params
+        param_tbl[c('mult.3', 'mult.4'), 'optimise'] <- TRUE
+        obj <- g3_tmb_adfun(model_cpp, param_tbl)
+        gr <- obj$gr()
+        ok(all(is.finite(gr)), "TMB gradient is finite")
+
+        fd <- vapply(seq_along(obj$par), function (i) {
+            h <- 1e-6 ; e <- replace(0 * obj$par, i, h)
+            (obj$fn(obj$par + e) - obj$fn(obj$par - e)) / (2 * h)
+        }, numeric(1))
+        ok(ut_cmp_equal(as.vector(gr), fd, tolerance = 1e-5), "TMB gradient matches finite differences")
+    }
 })
 
 ok_group("g3l_distribution:transform_fs", {
@@ -635,11 +700,11 @@ ok_group("Likelihood per step", {
         (r$step0_cdist_sumofsquares_utcd_model__num[,2] / sum(r$step0_cdist_sumofsquares_utcd_model__num[,2]) -
             r$cdist_sumofsquares_utcd_obs__num[,1,2] / sum(r$cdist_sumofsquares_utcd_obs__num[,1,2])) ** 2,
         # utcd_weight: area 1
-        (r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero(sum(r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,1]))) ** 2,
+        (r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero_div(sum(r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,1]))) ** 2,
         # utcd_weight: area 2
-        (r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero(sum(r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,2]))) ** 2,
+        (r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero_div(sum(r$step0_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,1,2]))) ** 2,
         # multinom:
         (2 * (-sum(r$cdist_multinomial_multinom_obs__num[,1] * log(g3_logspace_add(r$step0_cdist_multinomial_multinom_model__num/g3_avoid_zero(sum(r$step0_cdist_multinomial_multinom_model__num)) *
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,1]) * 10)) * 10000)/10000)) +
@@ -651,29 +716,29 @@ ok_group("Likelihood per step", {
 
     ok(ut_cmp_equal(r$step1_nll, sum(
         # utsd: stock 1 / area 1
-        (r$step1_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
+        (r$step1_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
         # utsd: stock 2 / area 1
-        (r$step1_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
+        (r$step1_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
         # utsd: stock 1 / area 2
-        (r$step1_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
+        (r$step1_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
         # utsd: stock 2 / area 2
-        (r$step1_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
+        (r$step1_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
         # utcd: area 1
-        (r$step1_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utcd_model__num[,1])) -
-            r$cdist_sumofsquares_utcd_obs__num[,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,2,1]))) ** 2,
+        (r$step1_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utcd_model__num[,1])) -
+            r$cdist_sumofsquares_utcd_obs__num[,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,2,1]))) ** 2,
         # utcd: area 2
-        (r$step1_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utcd_model__num[,2])) -
-            r$cdist_sumofsquares_utcd_obs__num[,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,2,2]))) ** 2,
+        (r$step1_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utcd_model__num[,2])) -
+            r$cdist_sumofsquares_utcd_obs__num[,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,2,2]))) ** 2,
         # utcd_weight: area 1
-        (r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1]))) ** 2,
+        (r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1]))) ** 2,
         # utcd_weight: area 2
-        (r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero(sum(r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2]))) ** 2,
+        (r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero_div(sum(r$step1_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2]))) ** 2,
         # multinom:
         (2 * (-sum(r$cdist_multinomial_multinom_obs__num[,2] * log(g3_logspace_add(r$step1_cdist_multinomial_multinom_model__num/g3_avoid_zero(sum(r$step1_cdist_multinomial_multinom_model__num)) *
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,2]) * 10)) * 10000)/10000)) +
@@ -685,29 +750,29 @@ ok_group("Likelihood per step", {
 
     ok(ut_cmp_equal(r$step2_nll, sum(
         # utsd: stock 1 / area 1
-        (r$step2_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,3,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,1]))) ** 2,
+        (r$step2_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,3,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,1]))) ** 2,
         # utsd: stock 2 / area 1
-        (r$step2_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,3,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,1]))) ** 2,
+        (r$step2_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,3,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,1]))) ** 2,
         # utsd: stock 1 / area 2
-        (r$step2_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,3,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,2]))) ** 2,
+        (r$step2_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,3,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,2]))) ** 2,
         # utsd: stock 2 / area 2
-        (r$step2_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,3,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,2]))) ** 2,
+        (r$step2_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,3,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,3,2]))) ** 2,
         # utcd: area 1
-        (r$step2_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utcd_model__num[,1])) -
-            r$cdist_sumofsquares_utcd_obs__num[,3,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,3,1]))) ** 2,
+        (r$step2_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utcd_model__num[,1])) -
+            r$cdist_sumofsquares_utcd_obs__num[,3,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,3,1]))) ** 2,
         # utcd: area 2
-        (r$step2_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utcd_model__num[,2])) -
-            r$cdist_sumofsquares_utcd_obs__num[,3,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,3,2]))) ** 2,
+        (r$step2_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utcd_model__num[,2])) -
+            r$cdist_sumofsquares_utcd_obs__num[,3,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,3,2]))) ** 2,
         # utcd_weight: area 1
-        (r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,1]))) ** 2,
+        (r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,1]))) ** 2,
         # utcd_weight: area 2
-        (r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero(sum(r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,2]))) ** 2,
+        (r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero_div(sum(r$step2_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,3,2]))) ** 2,
         # multinom:
         (2 * (-sum(r$cdist_multinomial_multinom_obs__num[,3] * log(g3_logspace_add(r$step2_cdist_multinomial_multinom_model__num/g3_avoid_zero(sum(r$step2_cdist_multinomial_multinom_model__num)) *
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,3]) * 10)) * 10000)/10000)) +
@@ -719,29 +784,29 @@ ok_group("Likelihood per step", {
 
     ok(ut_cmp_equal(r$step3_nll, sum(
         # utsd: stock 1 / area 1
-        (r$step3_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,4,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,4,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,1]))) ** 2,
         # utsd: stock 2 / area 1
-        (r$step3_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,4,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,4,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,1]))) ** 2,
         # utsd: stock 1 / area 2
-        (r$step3_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,4,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,4,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,2]))) ** 2,
         # utsd: stock 2 / area 2
-        (r$step3_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,4,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,4,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,4,2]))) ** 2,
         # utcd: area 1
-        (r$step3_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_model__num[,1])) -
-            r$cdist_sumofsquares_utcd_obs__num[,4,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,4,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_model__num[,1])) -
+            r$cdist_sumofsquares_utcd_obs__num[,4,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,4,1]))) ** 2,
         # utcd: area 2
-        (r$step3_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_model__num[,2])) -
-            r$cdist_sumofsquares_utcd_obs__num[,4,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,4,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_model__num[,2])) -
+            r$cdist_sumofsquares_utcd_obs__num[,4,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,4,2]))) ** 2,
         # utcd_weight: area 1
-        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,1]))) ** 2,
         # utcd_weight: area 2
-        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,4,2]))) ** 2,
         # multinom:
         (2 * (-sum(r$cdist_multinomial_multinom_obs__num[,4] * log(g3_logspace_add(r$step3_cdist_multinomial_multinom_model__num/g3_avoid_zero(sum(r$step3_cdist_multinomial_multinom_model__num)) *
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,4]) * 10)) * 10000)/10000)) +
@@ -980,30 +1045,30 @@ ok_group("Likelihood per year", {
 
     ok(ut_cmp_equal(r$step3_nll, sum(
         # utsd: stock 1 / area 1
-        (r$step3_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
+        (r$step3_cdist_sumofsquares_utsd_model__num[,1,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
             # NB: Second time data, not 4th as in per-step example
-            r$cdist_sumofsquares_utsd_obs__num[,1,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
+            r$cdist_sumofsquares_utsd_obs__num[,1,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
         # utsd: stock 2 / area 1
-        (r$step3_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,2,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,1])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,1]))) ** 2,
         # utsd: stock 1 / area 2
-        (r$step3_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,1,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,1,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,1,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
         # utsd: stock 2 / area 2
-        (r$step3_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
-            r$cdist_sumofsquares_utsd_obs__num[,2,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utsd_model__num[,2,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utsd_model__num[,,2])) -
+            r$cdist_sumofsquares_utsd_obs__num[,2,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utsd_obs__num[,,2,2]))) ** 2,
         # utcd: area 1
-        (r$step3_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_model__num[,1])) -
-            r$cdist_sumofsquares_utcd_obs__num[,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,2,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_model__num[,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_model__num[,1])) -
+            r$cdist_sumofsquares_utcd_obs__num[,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,2,1]))) ** 2,
         # utcd: area 2
-        (r$step3_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_model__num[,2])) -
-            r$cdist_sumofsquares_utcd_obs__num[,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_obs__num[,2,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_model__num[,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_model__num[,2])) -
+            r$cdist_sumofsquares_utcd_obs__num[,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_obs__num[,2,2]))) ** 2,
         # utcd_weight: area 1
-        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,1])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,1]))) ** 2,
         # utcd_weight: area 2
-        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
-            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2] / g3_avoid_zero(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2]))) ** 2,
+        (r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2] / g3_avoid_zero_div(sum(r$step3_cdist_sumofsquares_utcd_weight_model__wgt[,2])) -
+            r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2] / g3_avoid_zero_div(sum(r$cdist_sumofsquares_utcd_weight_obs__wgt[,2,2]))) ** 2,
         # multinom:
         (2 * (-sum(r$cdist_multinomial_multinom_obs__num[,2] * log(g3_logspace_add(r$step3_cdist_multinomial_multinom_model__num/g3_avoid_zero(sum(r$step3_cdist_multinomial_multinom_model__num)) *
             10000, (1/(length(r$cdist_multinomial_multinom_obs__num[,2]) * 10)) * 10000)/10000)) +

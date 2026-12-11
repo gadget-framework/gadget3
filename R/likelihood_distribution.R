@@ -19,6 +19,8 @@ dist_prop <- function (var_name, over) {
     var_sym <- as.symbol(var_name)
     length_idx_sym <- as.symbol("default")
     total_var_name <- gsub('__x$', '__sstotal', var_name)
+    # NB: avoid_zero_div(), not avoid_zero(): avoid_zero()'s floor (~7e-4) inflates small
+    #     totals, e.g. a length group with little predicted survey catch
 
     if ('length' %in% over) {
         # Stratified sums of squares
@@ -26,13 +28,13 @@ dist_prop <- function (var_name, over) {
             x = call("stock_ss", var_sym, length = length_idx_sym),
             total = as.symbol(total_var_name),
             idx = as.symbol(gsub('__x$', '__length_idx', var_name))))
-        total_call <- substitute(avoid_zero(rowSums(x)), list(
+        total_call <- substitute(avoid_zero_div(rowSums(x)), list(
             x = call_append(call("stock_ssinv", var_sym), over[over != 'length'])))
     } else {
         out <- substitute(x / total, list(
             x = call("stock_ss", var_sym),
             total = as.symbol(total_var_name)))
-        total_call <- substitute(avoid_zero(sum(x)), list(
+        total_call <- substitute(avoid_zero_div(sum(x)), list(
             x = call_append(call("stock_ssinv", var_sym), over)))
     }
     out <- call_to_formula(out, as.environment(list()))
@@ -63,7 +65,7 @@ g3l_distribution_multinomial <- function (epsilon = 10) {
 
     likely <- substitute(
         -sum(data * log(dif_pmax(
-            dist / avoid_zero(sum(dist)),
+            dist / avoid_zero_div(sum(dist)),
             1 / (length(data) * epsilon),
             10000 ))), list(
                 data = quote(stock_ss(obsstock__x)),
@@ -105,10 +107,9 @@ g3l_distribution_surveyindices <- function (fit = 'log', alpha = NULL, beta = NU
     # NB: stock_ss(..., time = ) means we keep the time dimension, and have a vector of model time for each area
     #     The model array is NaN for time points the model didn't reach (e.g. removed by retro_years),
     #     which regression_linear() ignores
-    N <- if(fit == 'log') ~log(avoid_zero(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
-    I <- if(fit == 'log') ~log(avoid_zero(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
+    N <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(modelstock__x, time = ))) else ~stock_ss(modelstock__x, time = )
+    I <- if(fit == 'log') ~log(avoid_zero_log(stock_ss(obsstock__x, time =))) else ~stock_ss(obsstock__x, time = )
 
-    avoid_zero <- g3_env$avoid_zero  # Quell CRAN warning
     regression_linear <- regression_linear  # Make sure regression_linear is in environment
 
     # g3l_distribution() compares the whole time series once the model has finished
@@ -303,7 +304,7 @@ g3l_distribution <- function (
                     end = NULL )[[obs_name]]
             } else {
                 collect_fs[[obs_name]] <- list(
-                    num = quote( stock_ss(predprey__cons) / avoid_zero(stock_ss(prey_stock__wgt)) ),
+                    num = quote( stock_ss(predprey__cons) / avoid_zero_div(stock_ss(prey_stock__wgt)) ),
                     wgt = quote( stock_ss(predprey__cons) ),
                     end = NULL )[[obs_name]]
             }

@@ -173,13 +173,13 @@ ok_group("g3a_growmature", {
         as.vector(r$teststock__num),
         c(0, 25, 1010, 575, 5000, 105500)), "Stock individuals have been scaled by matrix, can't escape plus-group")
     ok(ut_cmp_equal(as.vector(r$teststock__wgt), c(
-        0 / g3_env$logspace_add(0, 0),
+        100,  # NB: Nothing grew into this length group, so it keeps its previous mean weight
         (200 * 100*0.25) / 25,
         (300 * 1000 + 100 * 10) / 1010,
         (400 * 1000*0.5 + 200 * 100*0.75) / 575,
         (500 * 10000*0.5) / 5000,
         (600 * 100000 + 500 * 10000*0.5 + 400 * 1000*0.5) / 105500,
-        NULL), tolerance = 1e-5), "Weight scaled, didn't let weight go to infinity when dividing by zero")
+        NULL), tolerance = 1e-5), "Weight scaled, empty length group keeps its weight rather than going to infinity or zero")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })

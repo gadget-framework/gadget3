@@ -90,6 +90,9 @@ structure(function (param = parameter_template)
             return(...elt(i))
         return(NULL)
     }
+    avoid_zero_div <- function(a) {
+        a + (a == 0)
+    }
     regression_linear <- function(N, I, fixed_intercept, fixed_slope) {
         finites <- is.finite(N) & is.finite(I)
         meanI <- mean(I[finites])
@@ -100,7 +103,7 @@ structure(function (param = parameter_template)
         else {
             Imd <- I[finites] - meanI
             Nmd <- N[finites] - meanN
-            slope <- sum(Imd * Nmd)/avoid_zero(sum(Nmd^2))
+            slope <- sum(Imd * Nmd)/avoid_zero_div(sum(Nmd^2))
         }
         if (is.finite(fixed_intercept)) {
             intercept <- fixed_intercept
@@ -109,6 +112,9 @@ structure(function (param = parameter_template)
             intercept <- meanI - slope * meanN
         }
         return(c(nll = sum((intercept + slope * N[finites] - I[finites])^2), intercept = intercept, slope = slope))
+    }
+    avoid_zero_log <- function(a) {
+        dif_pmax(a, 0, 1000)
     }
     as_numeric_arr <- function(x) x
     REPORT <- function(var) {
@@ -200,10 +206,18 @@ structure(function (param = parameter_template)
         growth.matrix <- growth.matrix * input_num
         wgt.matrix <- growth.matrix * (wgt.matrix + input_wgt)
         growth.matrix.sum <- colSums(growth.matrix)
-        return(array(c(growth.matrix.sum, colSums(wgt.matrix)/avoid_zero(growth.matrix.sum)), dim = c(na, 2)))
+        wgt.out <- colSums(wgt.matrix)/avoid_zero_div(growth.matrix.sum)
+        empty <- which(growth.matrix.sum == 0)
+        wgt.out[empty] <- input_wgt[empty]
+        return(array(c(growth.matrix.sum, wgt.out), dim = c(na, 2)))
     }
     ratio_add_pop <- function(orig_vec, orig_amount, new_vec, new_amount) {
-        (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero(orig_amount + new_amount)
+        total <- orig_amount + new_amount
+        out <- (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero_div(total)
+        empty <- which(total == 0)
+        if (length(empty) > 0) 
+            out[empty] <- rep_len(orig_vec, length(out))[empty]
+        out
     }
     cur_time <- -1L
     stopifnot("project_years" %in% names(param))
@@ -324,7 +338,7 @@ structure(function (param = parameter_template)
                 adist_surveyindices_log_acoustic_dist_model__area_idx <- (1L)
                 if (area == adist_surveyindices_log_acoustic_dist_obs__area) {
                   adist_surveyindices_log_acoustic_dist_obs__area_idx <- (1L)
-                  cur_regression <- regression_linear(log(avoid_zero(adist_surveyindices_log_acoustic_dist_model__wgt[, , adist_surveyindices_log_acoustic_dist_model__area_idx])), log(avoid_zero(adist_surveyindices_log_acoustic_dist_obs__wgt[, , adist_surveyindices_log_acoustic_dist_obs__area_idx])), NaN, 1)
+                  cur_regression <- regression_linear(log(avoid_zero_log(adist_surveyindices_log_acoustic_dist_model__wgt[, , adist_surveyindices_log_acoustic_dist_model__area_idx])), log(avoid_zero_log(adist_surveyindices_log_acoustic_dist_obs__wgt[, , adist_surveyindices_log_acoustic_dist_obs__area_idx])), NaN, 1)
                   {
                     adist_surveyindices_log_acoustic_dist_model__regression[, adist_surveyindices_log_acoustic_dist_model__area_idx] <- cur_regression
                     adist_surveyindices_log_acoustic_dist_model__params[[1]] <- cur_regression[[2]]
@@ -431,13 +445,13 @@ structure(function (param = parameter_template)
         {
             comment("Calculate fish overconsumption coefficient")
             comment("Apply overconsumption to fish")
-            fish__consratio <- fish__totalpredate/avoid_zero(fish__num * fish__wgt)
+            fish__consratio <- fish__totalpredate/avoid_zero_div(fish__num * fish__wgt)
             fish__consratio <- dif_pmin(fish__consratio, 0.95, 1000)
             fish__overconsumption <- sum(fish__totalpredate)
-            fish__consconv <- 1/avoid_zero(fish__totalpredate)
+            fish__consconv <- fish__totalpredate
             fish__totalpredate <- (fish__num * fish__wgt) * fish__consratio
             fish__overconsumption <- fish__overconsumption - sum(fish__totalpredate)
-            fish__consconv <- fish__consconv * fish__totalpredate
+            fish__consconv <- fish__totalpredate/avoid_zero_div(fish__consconv)
             fish__num <- fish__num * (1 - fish__consratio)
         }
         {
@@ -568,12 +582,12 @@ structure(function (param = parameter_template)
                 cdist_sumofsquares_comm_ldist_model__time_idx <- intlookup_getdefault(cdist_sumofsquares_comm_ldist_model__times, (cur_year * 100L + cur_step * 0L), -1L)
                 if (cdist_sumofsquares_comm_ldist_model__time_idx >= (1L)) 
                   if (area == cdist_sumofsquares_comm_ldist_obs__area) {
-                    cdist_sumofsquares_comm_ldist_model__sstotal <- avoid_zero(sum(cdist_sumofsquares_comm_ldist_model__wgt[, cdist_sumofsquares_comm_ldist_model__time_idx, cdist_sumofsquares_comm_ldist_model__area_idx]))
+                    cdist_sumofsquares_comm_ldist_model__sstotal <- avoid_zero_div(sum(cdist_sumofsquares_comm_ldist_model__wgt[, cdist_sumofsquares_comm_ldist_model__time_idx, cdist_sumofsquares_comm_ldist_model__area_idx]))
                     {
                       cdist_sumofsquares_comm_ldist_obs__area_idx <- (1L)
                       cdist_sumofsquares_comm_ldist_obs__time_idx <- intlookup_getdefault(cdist_sumofsquares_comm_ldist_obs__times, (cur_year * 100L + cur_step * 0L), -1L)
                       if (cdist_sumofsquares_comm_ldist_obs__time_idx >= (1L)) {
-                        cdist_sumofsquares_comm_ldist_obs__sstotal <- avoid_zero(sum(cdist_sumofsquares_comm_ldist_obs__wgt[, cdist_sumofsquares_comm_ldist_obs__time_idx, cdist_sumofsquares_comm_ldist_obs__area_idx]))
+                        cdist_sumofsquares_comm_ldist_obs__sstotal <- avoid_zero_div(sum(cdist_sumofsquares_comm_ldist_obs__wgt[, cdist_sumofsquares_comm_ldist_obs__time_idx, cdist_sumofsquares_comm_ldist_obs__area_idx]))
                         cur_cdist_nll <- sum((((cdist_sumofsquares_comm_ldist_model__wgt[, cdist_sumofsquares_comm_ldist_model__time_idx, cdist_sumofsquares_comm_ldist_model__area_idx]/cdist_sumofsquares_comm_ldist_model__sstotal) - (cdist_sumofsquares_comm_ldist_obs__wgt[, cdist_sumofsquares_comm_ldist_obs__time_idx, cdist_sumofsquares_comm_ldist_obs__area_idx]/cdist_sumofsquares_comm_ldist_obs__sstotal))^2))
                         {
                           nll <- nll + param[["cdist_sumofsquares_comm_ldist_weight"]] * cur_cdist_nll

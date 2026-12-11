@@ -106,6 +106,9 @@ structure(function (param = parameter_template)
         dim(extra_ar) <- NULL
         base_ar + extra_ar
     }
+    avoid_zero_div <- function(a) {
+        a + (a == 0)
+    }
     dif_pmin <- function(a, b, scale) {
         dif_pmax(a, b, -scale)
     }
@@ -174,10 +177,18 @@ structure(function (param = parameter_template)
         growth.matrix <- growth.matrix * input_num
         wgt.matrix <- growth.matrix * (wgt.matrix + input_wgt)
         growth.matrix.sum <- colSums(growth.matrix)
-        return(array(c(growth.matrix.sum, colSums(wgt.matrix)/avoid_zero(growth.matrix.sum)), dim = c(na, 2)))
+        wgt.out <- colSums(wgt.matrix)/avoid_zero_div(growth.matrix.sum)
+        empty <- which(growth.matrix.sum == 0)
+        wgt.out[empty] <- input_wgt[empty]
+        return(array(c(growth.matrix.sum, wgt.out), dim = c(na, 2)))
     }
     ratio_add_pop <- function(orig_vec, orig_amount, new_vec, new_amount) {
-        (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero(orig_amount + new_amount)
+        total <- orig_amount + new_amount
+        out <- (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero_div(total)
+        empty <- which(total == 0)
+        if (length(empty) > 0) 
+            out[empty] <- rep_len(orig_vec, length(out))[empty]
+        out
     }
     nvl <- function(...) {
         for (i in seq_len(...length())) if (!is.null(...elt(i))) 
@@ -437,25 +448,25 @@ structure(function (param = parameter_template)
         {
             comment("Calculate ling_imm overconsumption coefficient")
             comment("Apply overconsumption to ling_imm")
-            ling_imm__consratio <- ling_imm__totalpredate/avoid_zero(ling_imm__num * ling_imm__wgt)
+            ling_imm__consratio <- ling_imm__totalpredate/avoid_zero_div(ling_imm__num * ling_imm__wgt)
             ling_imm__consratio <- dif_pmin(ling_imm__consratio, 0.95, 1000)
             ling_imm__overconsumption <- sum(ling_imm__totalpredate)
-            ling_imm__consconv <- 1/avoid_zero(ling_imm__totalpredate)
+            ling_imm__consconv <- ling_imm__totalpredate
             ling_imm__totalpredate <- (ling_imm__num * ling_imm__wgt) * ling_imm__consratio
             ling_imm__overconsumption <- ling_imm__overconsumption - sum(ling_imm__totalpredate)
-            ling_imm__consconv <- ling_imm__consconv * ling_imm__totalpredate
+            ling_imm__consconv <- ling_imm__totalpredate/avoid_zero_div(ling_imm__consconv)
             ling_imm__num <- ling_imm__num * (1 - ling_imm__consratio)
         }
         {
             comment("Calculate ling_mat overconsumption coefficient")
             comment("Apply overconsumption to ling_mat")
-            ling_mat__consratio <- ling_mat__totalpredate/avoid_zero(ling_mat__num * ling_mat__wgt)
+            ling_mat__consratio <- ling_mat__totalpredate/avoid_zero_div(ling_mat__num * ling_mat__wgt)
             ling_mat__consratio <- dif_pmin(ling_mat__consratio, 0.95, 1000)
             ling_mat__overconsumption <- sum(ling_mat__totalpredate)
-            ling_mat__consconv <- 1/avoid_zero(ling_mat__totalpredate)
+            ling_mat__consconv <- ling_mat__totalpredate
             ling_mat__totalpredate <- (ling_mat__num * ling_mat__wgt) * ling_mat__consratio
             ling_mat__overconsumption <- ling_mat__overconsumption - sum(ling_mat__totalpredate)
-            ling_mat__consconv <- ling_mat__consconv * ling_mat__totalpredate
+            ling_mat__consconv <- ling_mat__totalpredate/avoid_zero_div(ling_mat__consconv)
             ling_mat__num <- ling_mat__num * (1 - ling_mat__consratio)
         }
         {
@@ -673,7 +684,7 @@ structure(function (param = parameter_template)
                     cdist_sumofsquares_ldist_lln_model__area_idx <- (1L)
                     {
                       comment("Convert ling_imm_igfs to num")
-                      cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] <- cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] + (ling_imm_igfs__cons[, ling_imm__age_idx, ling_imm__area_idx]/avoid_zero(ling_imm__wgt[, ling_imm__age_idx, ling_imm__area_idx]))
+                      cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] <- cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] + (ling_imm_igfs__cons[, ling_imm__age_idx, ling_imm__area_idx]/avoid_zero_div(ling_imm__wgt[, ling_imm__age_idx, ling_imm__area_idx]))
                     }
                   }
                 }
@@ -690,7 +701,7 @@ structure(function (param = parameter_template)
                     cdist_sumofsquares_ldist_lln_model__area_idx <- (1L)
                     {
                       comment("Convert ling_mat_igfs to num")
-                      cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] <- cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] + (ling_mat_igfs__cons[, ling_mat__age_idx, ling_mat__area_idx]/avoid_zero(ling_mat__wgt[, ling_mat__age_idx, ling_mat__area_idx]))
+                      cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] <- cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx] + (ling_mat_igfs__cons[, ling_mat__age_idx, ling_mat__area_idx]/avoid_zero_div(ling_mat__wgt[, ling_mat__age_idx, ling_mat__area_idx]))
                     }
                   }
                 }
@@ -701,12 +712,12 @@ structure(function (param = parameter_template)
             if (param[["cdist_sumofsquares_ldist_lln_weight"]] > 0 && !cur_year_projection) {
                 area <- cdist_sumofsquares_ldist_lln_model__area
                 cdist_sumofsquares_ldist_lln_model__area_idx <- (1L)
-                cdist_sumofsquares_ldist_lln_model__sstotal <- avoid_zero(sum(cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]))
+                cdist_sumofsquares_ldist_lln_model__sstotal <- avoid_zero_div(sum(cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]))
                 if (area == cdist_sumofsquares_ldist_lln_obs__area) {
                   cdist_sumofsquares_ldist_lln_obs__area_idx <- (1L)
                   cdist_sumofsquares_ldist_lln_obs__time_idx <- intlookup_getdefault(cdist_sumofsquares_ldist_lln_obs__times, (cur_year * 100L + cur_step), -1L)
                   if (cdist_sumofsquares_ldist_lln_obs__time_idx >= (1L)) {
-                    cdist_sumofsquares_ldist_lln_obs__sstotal <- avoid_zero(sum(cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]))
+                    cdist_sumofsquares_ldist_lln_obs__sstotal <- avoid_zero_div(sum(cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]))
                     cur_cdist_nll <- sum((((cdist_sumofsquares_ldist_lln_model__num[, cdist_sumofsquares_ldist_lln_model__area_idx]/cdist_sumofsquares_ldist_lln_model__sstotal) - (cdist_sumofsquares_ldist_lln_obs__num[, cdist_sumofsquares_ldist_lln_obs__time_idx, cdist_sumofsquares_ldist_lln_obs__area_idx]/cdist_sumofsquares_ldist_lln_obs__sstotal))^2))
                     {
                       nll <- nll + param[["cdist_sumofsquares_ldist_lln_weight"]] * cur_cdist_nll

@@ -50,7 +50,8 @@ g3a_migrate <- function(
         debug_label("g3a_migrate: Migration of ", stock)
         
         stock_with(stock, stock__postmigratenum[] <- 0)
-        stock_with(stock, stock__postmigratewgt[] <- 0)
+        # NB: Start with current weights, so cells nothing migrates into keep their mean weight
+        stock_with(stock, stock__postmigratewgt <- stock__wgt)
         stock_iterate(stock, if (run_f) {
             debug_trace("Fill in any gaps in the migration matrix")
             if (any(is.nan(stock__migratematrix[,stock__area_idx]))) {
@@ -68,8 +69,9 @@ g3a_migrate <- function(
             })
         } else {
             debug_trace("Copy not-migrating stocks")
-            stock_ss(stock__postmigratewgt) <- stock_ss(stock__postmigratewgt) + stock_ss(stock__wgt)
-            stock_ss(stock__postmigratenum) <- stock_ss(stock__postmigratenum) + stock_ss(stock__num)
+            stock_combine_subpop(
+                stock_ss(stock__postmigratenum),
+                stock_ss(stock__num) )
         })
         debug_trace("Switch around __postmigratenum and __num")
         stock_with(stock, stock__num <- stock__postmigratenum)
