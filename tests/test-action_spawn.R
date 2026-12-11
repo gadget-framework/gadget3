@@ -184,3 +184,57 @@ ok_group('g3a_spawn', {
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
+
+ok_group('g3a_spawn: Spawned length distribution outside the stock length range', {
+    # NB: normalize_vec()'s avoid_zero() floor means a distribution mostly outside the stock's
+    #     length range is (mostly) dropped, rather than piled into the edge group. Integrating over
+    #     each length group would change this
+    mat_stock <- g3_stock(c("mat", "outside"), seq(10, 40, 10)) %>% g3s_age(5, 5)
+    imm_stock <- g3_stock(c("imm", "outside"), seq(10, 40, 10)) %>% g3s_age(0, 0)
+    actions <- list(
+        g3a_time(2000, 2000),
+        g3a_otherfood(imm_stock, num_f = quote( stock__midlen * 0 ), wgt_f = 1),
+        g3a_spawn(
+            mat_stock,
+            list(s = 0, r = g3_parameterized("rec_total", by_stock = FALSE, value = 1000)),
+            output_stocks = list(imm_stock),
+            mean_f = g3_parameterized("spawn_mean", by_stock = FALSE, value = 25),
+            stddev_f = g3_parameterized("spawn_sd", by_stock = FALSE, value = 2),
+            alpha_f = 1e-5,
+            beta_f = 3 ),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood(),
+        NULL)
+    actions <- c(actions, list(g3a_report_history(actions, '__num$', out_prefix = "hist_")))
+    model_fn <- g3_to_r(actions)
+    model_cpp <- g3_to_tmb(actions)
+    midlen <- g3_stock_def(imm_stock, 'midlen')
+
+    spawned <- function (spawn_mean, spawn_sd = 2) {
+        params <- attr(model_fn, 'parameter_template')
+        params$spawn_mean <- spawn_mean
+        params$spawn_sd <- spawn_sd
+        r <- attributes(model_fn(params))
+        list(params = params, num = as.vector(r$hist_imm_outside__num))
+    }
+    # Expected: unnormalised curve, divided by avoid_zero(sum), scaled to rec_total
+    expected <- function (spawn_mean, spawn_sd = 2) {
+        curve <- exp(-0.5 * ((midlen - spawn_mean) / spawn_sd)**2)
+        as.vector(curve / g3_env$avoid_zero(sum(curve)) * 1000)
+    }
+
+    out <- spawned(25)
+    ok(ut_cmp_equal(sum(out$num), 1000), "Mean inside the length range: All offspring arrive")
+    ok(ut_cmp_equal(out$num, expected(25)), "Mean inside the length range: Distribution matches expected")
+
+    # Mean 3.7 standard deviations above the top midlen, so the curve sums to ~1e-3, below avoid_zero()'s floor
+    partial_mean <- max(midlen) + 3.7 * 2
+    out <- spawned(partial_mean)
+    ok(sum(out$num) > 1 && sum(out$num) < 999, "Mean just outside the length range: Some offspring dropped")
+    ok(ut_cmp_equal(out$num, expected(partial_mean)), "Mean just outside the length range: Distribution matches expected")
+
+    out <- spawned(100)
+    ok(sum(out$num) < 1e-6, "Mean far outside the length range: Offspring dropped, not piled into the edge length group")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, spawned(partial_mean)$params, g3_test_tmb = 2)
+})
