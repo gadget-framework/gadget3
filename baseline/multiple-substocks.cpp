@@ -73,6 +73,31 @@ template<typename X>
 auto avoid_zero(X a) {
     return dif_pmax(a, 0.0, 1e3);
 }
+// Scalar templates
+template<typename T, TYPE_IS_SCALAR(T)>
+T avoid_zero_div(T a) {
+    return CppAD::CondExpEq(a, (T)0.0, (T)1.0, a);
+}
+// templates for vector<Type>s & Eigen derived vectors
+template<typename Derived>
+vector<typename Derived::value_type> avoid_zero_div(const Eigen::DenseBase<Derived>& a) {
+    typedef typename Derived::value_type T;
+    vector<T> out(a.size());
+    for(int i = 0; i < a.size(); i++) out[i] = CppAD::CondExpEq(a[i], (T)0.0, (T)1.0, (T)a[i]);
+    return out;
+}
+// Templates for Eigen derived arrays
+template<typename Derived>
+array<typename Derived::value_type> avoid_zero_div(const Eigen::Map<Eigen::DenseBase<Derived>>& a) {
+    typedef typename Derived::value_type T;
+    array<T> out(a.size());
+    for(int i = 0; i < a.size(); i++) out[i] = CppAD::CondExpEq(a[i], (T)0.0, (T)1.0, (T)a[i]);
+    return out;
+}
+template<typename X>
+auto avoid_zero_log(X a) {
+    return dif_pmax(a, 0.0, 1e3);
+}
 template<typename T, typename DefT> T intlookup_getdefault(std::map<int, T> lookup, int key, DefT def) {
             return lookup.count(key) > 0 ? lookup[key] : (T)def;
         }
@@ -118,21 +143,28 @@ auto dif_pminmax(X a, Y lower, Z upper, double scale) {
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 T ratio_add_pop(T orig_vec, T orig_amount, T new_vec, T new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    T total = orig_amount + new_amount;
+    return CppAD::CondExpEq(total, (T)0.0, orig_vec, (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(total));
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 array<T> ratio_add_pop(array<T> orig_vec, array<T> orig_amount, array<T> new_vec, array<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    array<T> total = orig_amount + new_amount;
+    array<T> out = (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(total);
+    for (int i = 0; i < out.size(); i++) out(i) = CppAD::CondExpEq(total(i), (T)0.0, (T)orig_vec(i), (T)out(i));
+    return out;
 }
 template<typename T, TYPE_IS_SCALAR(T), typename NVT, typename NAT>
 array<T> ratio_add_pop(array<T> orig_vec, array<T> orig_amount, NVT new_vec, NAT new_amount) {
     vector<T> new_amount2 = new_amount; // NB: Force to vector so we dont try to repeatedly use an Eigen derived vector
-    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(orig_amount + new_amount);
+    array<T> total = orig_amount + new_amount2;
+    array<T> out = (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero_div(total);
+    for (int i = 0; i < out.size(); i++) out(i) = CppAD::CondExpEq(total(i), (T)0.0, (T)orig_vec(i), (T)out(i));
+    return out;
 }
 /*
 template<typename T, TYPE_IS_SCALAR(T)>
 vector<T> ratio_add_pop(vector<T> orig_vec, vector<T> orig_amount, vector<T> new_vec, vector<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero_div(orig_amount + new_amount);
 }*/
 template<typename T> std::map<int, T> intlookup_zip(vector<int> keys, vector<T> values) {
             std::map<int, T> lookup = {};
@@ -441,7 +473,7 @@ Type objective_function<Type>::operator() () {
         slope = fixed_slope;
     } else {
         slope = (finites.select(I - meanI, 0) * finites.select(N - meanN, 0)).sum()
-             / avoid_zero(finites.select(N - meanN, 0).pow(2).sum());
+             / avoid_zero_div(finites.select(N - meanN, 0).pow(2).sum());
     }
     if (std::isfinite(asDouble(fixed_intercept))) {
         intercept = fixed_intercept;
@@ -542,7 +574,10 @@ Type objective_function<Type>::operator() () {
     // Sum together all length group brackets for both length & weight
     array<Type> combined(total_lgs,2);
     combined.col(0) = growth_matrix.colwise().sum();
-    combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero(growth_matrix.colwise().sum()).array().transpose();
+    combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero_div(growth_matrix.colwise().sum()).array().transpose();
+    // Length groups nothing grew into keep their previous mean weight, rather than becoming 0
+    // NB: TMB evaluates both branches, so the division above still needs avoid_zero_div()
+    for (int i = 0; i < total_lgs; i++) combined(i, 1) = CppAD::CondExpEq(combined(i, 0), (Type)0.0, input_wgt(i), combined(i, 1));
     return combined;
 };
     auto g3a_grow_matrix_len = [](array<Type> delta_l_ar) -> matrix<Type> {
@@ -772,7 +807,7 @@ Type objective_function<Type>::operator() () {
                 if ( area == adist_surveyindices_log_dist_si_cpue_obs__area ) {
                     auto adist_surveyindices_log_dist_si_cpue_obs__area_idx = 0;
 
-                    auto cur_regression = regression_linear(log(avoid_zero(adist_surveyindices_log_dist_si_cpue_model__wgt.col(adist_surveyindices_log_dist_si_cpue_model__area_idx))), log(avoid_zero(adist_surveyindices_log_dist_si_cpue_obs__wgt.col(adist_surveyindices_log_dist_si_cpue_obs__area_idx))), NAN, (double)(1));
+                    auto cur_regression = regression_linear(log(avoid_zero_log(adist_surveyindices_log_dist_si_cpue_model__wgt.col(adist_surveyindices_log_dist_si_cpue_model__area_idx))), log(avoid_zero_log(adist_surveyindices_log_dist_si_cpue_obs__wgt.col(adist_surveyindices_log_dist_si_cpue_obs__area_idx))), NAN, (double)(1));
 
                     {
                         adist_surveyindices_log_dist_si_cpue_model__regression.col(adist_surveyindices_log_dist_si_cpue_model__area_idx) = cur_regression;
@@ -1014,25 +1049,25 @@ Type objective_function<Type>::operator() () {
         {
             // Calculate fish_imm overconsumption coefficient;
             // Apply overconsumption to fish_imm;
-            fish_imm__consratio = fish_imm__totalpredate / avoid_zero(fish_imm__num*fish_imm__wgt);
+            fish_imm__consratio = fish_imm__totalpredate / avoid_zero_div(fish_imm__num*fish_imm__wgt);
             fish_imm__consratio = dif_pmin(fish_imm__consratio, (double)(0.95), (double)(1000));
             fish_imm__overconsumption = (fish_imm__totalpredate).sum();
-            fish_imm__consconv = (double)(1) / avoid_zero(fish_imm__totalpredate);
+            fish_imm__consconv = fish_imm__totalpredate;
             fish_imm__totalpredate = (fish_imm__num*fish_imm__wgt)*fish_imm__consratio;
             fish_imm__overconsumption -= (fish_imm__totalpredate).sum();
-            fish_imm__consconv *= fish_imm__totalpredate;
+            fish_imm__consconv = fish_imm__totalpredate / avoid_zero_div(fish_imm__consconv);
             fish_imm__num *= ((double)(1) - fish_imm__consratio);
         }
         {
             // Calculate fish_mat overconsumption coefficient;
             // Apply overconsumption to fish_mat;
-            fish_mat__consratio = fish_mat__totalpredate / avoid_zero(fish_mat__num*fish_mat__wgt);
+            fish_mat__consratio = fish_mat__totalpredate / avoid_zero_div(fish_mat__num*fish_mat__wgt);
             fish_mat__consratio = dif_pmin(fish_mat__consratio, (double)(0.95), (double)(1000));
             fish_mat__overconsumption = (fish_mat__totalpredate).sum();
-            fish_mat__consconv = (double)(1) / avoid_zero(fish_mat__totalpredate);
+            fish_mat__consconv = fish_mat__totalpredate;
             fish_mat__totalpredate = (fish_mat__num*fish_mat__wgt)*fish_mat__consratio;
             fish_mat__overconsumption -= (fish_mat__totalpredate).sum();
-            fish_mat__consconv *= fish_mat__totalpredate;
+            fish_mat__consconv = fish_mat__totalpredate / avoid_zero_div(fish_mat__consconv);
             fish_mat__num *= ((double)(1) - fish_mat__consratio);
         }
         {
@@ -1851,7 +1886,7 @@ Type objective_function<Type>::operator() () {
 
                             {
                                 // Convert fish_imm_f_surv to num;
-                                cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx).col(cdist_sumofsquares_aldist_f_surv_model__age_idx) += ((matrix<Type>)(fish_imm_f_surv_cdist_sumofsquares_aldist_f_surv_model_lgmatrix.matrix() * ((fish_imm_f_surv__cons.col(fish_imm__area_idx).col(fish_imm__age_idx) / avoid_zero(fish_imm__wgt.col(fish_imm__area_idx).col(fish_imm__age_idx)))).matrix())).vec();
+                                cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx).col(cdist_sumofsquares_aldist_f_surv_model__age_idx) += ((matrix<Type>)(fish_imm_f_surv_cdist_sumofsquares_aldist_f_surv_model_lgmatrix.matrix() * ((fish_imm_f_surv__cons.col(fish_imm__area_idx).col(fish_imm__age_idx) / avoid_zero_div(fish_imm__wgt.col(fish_imm__area_idx).col(fish_imm__age_idx)))).matrix())).vec();
                             }
                         }
                     }
@@ -1876,7 +1911,7 @@ Type objective_function<Type>::operator() () {
 
                             {
                                 // Convert fish_mat_f_surv to num;
-                                cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx).col(cdist_sumofsquares_aldist_f_surv_model__age_idx) += ((matrix<Type>)(fish_mat_f_surv_cdist_sumofsquares_aldist_f_surv_model_lgmatrix.matrix() * ((fish_mat_f_surv__cons.col(fish_mat__area_idx).col(fish_mat__age_idx) / avoid_zero(fish_mat__wgt.col(fish_mat__area_idx).col(fish_mat__age_idx)))).matrix())).vec();
+                                cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx).col(cdist_sumofsquares_aldist_f_surv_model__age_idx) += ((matrix<Type>)(fish_mat_f_surv_cdist_sumofsquares_aldist_f_surv_model_lgmatrix.matrix() * ((fish_mat_f_surv__cons.col(fish_mat__area_idx).col(fish_mat__age_idx) / avoid_zero_div(fish_mat__wgt.col(fish_mat__area_idx).col(fish_mat__age_idx)))).matrix())).vec();
                             }
                         }
                     }
@@ -1892,7 +1927,7 @@ Type objective_function<Type>::operator() () {
                     for (auto age = cdist_sumofsquares_aldist_f_surv_model__minage; age <= cdist_sumofsquares_aldist_f_surv_model__maxage; age++) {
                         auto cdist_sumofsquares_aldist_f_surv_model__age_idx = age - cdist_sumofsquares_aldist_f_surv_model__minage + 1 - 1;
 
-                        auto cdist_sumofsquares_aldist_f_surv_model__sstotal = avoid_zero((cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx)).sum());
+                        auto cdist_sumofsquares_aldist_f_surv_model__sstotal = avoid_zero_div((cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx)).sum());
 
                         auto cdist_sumofsquares_aldist_f_surv_obs__time_idx = intlookup_getdefault(cdist_sumofsquares_aldist_f_surv_obs__times, (cur_year*100 + cur_step), -1) - 1;
 
@@ -1900,7 +1935,7 @@ Type objective_function<Type>::operator() () {
                             if ( age >= cdist_sumofsquares_aldist_f_surv_obs__minage && age <= cdist_sumofsquares_aldist_f_surv_obs__maxage ) {
                                 auto cdist_sumofsquares_aldist_f_surv_obs__age_idx = age - cdist_sumofsquares_aldist_f_surv_obs__minage + 1 - 1;
 
-                                auto cdist_sumofsquares_aldist_f_surv_obs__sstotal = avoid_zero((cdist_sumofsquares_aldist_f_surv_obs__num.col(cdist_sumofsquares_aldist_f_surv_obs__time_idx)).sum());
+                                auto cdist_sumofsquares_aldist_f_surv_obs__sstotal = avoid_zero_div((cdist_sumofsquares_aldist_f_surv_obs__num.col(cdist_sumofsquares_aldist_f_surv_obs__time_idx)).sum());
 
                                 auto cur_cdist_nll = (((((cdist_sumofsquares_aldist_f_surv_model__num.col(cdist_sumofsquares_aldist_f_surv_model__time_idx).col(cdist_sumofsquares_aldist_f_surv_model__age_idx) / cdist_sumofsquares_aldist_f_surv_model__sstotal) - (cdist_sumofsquares_aldist_f_surv_obs__num.col(cdist_sumofsquares_aldist_f_surv_obs__time_idx).col(cdist_sumofsquares_aldist_f_surv_obs__age_idx) / cdist_sumofsquares_aldist_f_surv_obs__sstotal))).pow((double)(2)))).sum();
 
@@ -1939,7 +1974,7 @@ Type objective_function<Type>::operator() () {
 
                     if ( cdist_sumofsquares_ldist_f_surv_model__time_idx >= 0 ) {
                         // Convert fish_imm_f_surv to num;
-                        cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx) += ((matrix<Type>)(fish_imm_f_surv_cdist_sumofsquares_ldist_f_surv_model_lgmatrix.matrix() * ((fish_imm_f_surv__cons.col(fish_imm__area_idx).col(fish_imm__age_idx) / avoid_zero(fish_imm__wgt.col(fish_imm__area_idx).col(fish_imm__age_idx)))).matrix())).vec();
+                        cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx) += ((matrix<Type>)(fish_imm_f_surv_cdist_sumofsquares_ldist_f_surv_model_lgmatrix.matrix() * ((fish_imm_f_surv__cons.col(fish_imm__area_idx).col(fish_imm__age_idx) / avoid_zero_div(fish_imm__wgt.col(fish_imm__area_idx).col(fish_imm__age_idx)))).matrix())).vec();
                     }
                 }
             }
@@ -1958,7 +1993,7 @@ Type objective_function<Type>::operator() () {
 
                     if ( cdist_sumofsquares_ldist_f_surv_model__time_idx >= 0 ) {
                         // Convert fish_mat_f_surv to num;
-                        cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx) += ((matrix<Type>)(fish_mat_f_surv_cdist_sumofsquares_ldist_f_surv_model_lgmatrix.matrix() * ((fish_mat_f_surv__cons.col(fish_mat__area_idx).col(fish_mat__age_idx) / avoid_zero(fish_mat__wgt.col(fish_mat__area_idx).col(fish_mat__age_idx)))).matrix())).vec();
+                        cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx) += ((matrix<Type>)(fish_mat_f_surv_cdist_sumofsquares_ldist_f_surv_model_lgmatrix.matrix() * ((fish_mat_f_surv__cons.col(fish_mat__area_idx).col(fish_mat__age_idx) / avoid_zero_div(fish_mat__wgt.col(fish_mat__area_idx).col(fish_mat__age_idx)))).matrix())).vec();
                     }
                 }
             }
@@ -1969,12 +2004,12 @@ Type objective_function<Type>::operator() () {
                 auto cdist_sumofsquares_ldist_f_surv_model__time_idx = intlookup_getdefault(cdist_sumofsquares_ldist_f_surv_model__times, (cur_year*100 + cur_step), -1) - 1;
 
                 if ( cdist_sumofsquares_ldist_f_surv_model__time_idx >= 0 ) {
-                    auto cdist_sumofsquares_ldist_f_surv_model__sstotal = avoid_zero((cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx)).sum());
+                    auto cdist_sumofsquares_ldist_f_surv_model__sstotal = avoid_zero_div((cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx)).sum());
 
                     auto cdist_sumofsquares_ldist_f_surv_obs__time_idx = intlookup_getdefault(cdist_sumofsquares_ldist_f_surv_obs__times, (cur_year*100 + cur_step), -1) - 1;
 
                     if ( cdist_sumofsquares_ldist_f_surv_obs__time_idx >= 0 ) {
-                        auto cdist_sumofsquares_ldist_f_surv_obs__sstotal = avoid_zero((cdist_sumofsquares_ldist_f_surv_obs__num.col(cdist_sumofsquares_ldist_f_surv_obs__time_idx)).sum());
+                        auto cdist_sumofsquares_ldist_f_surv_obs__sstotal = avoid_zero_div((cdist_sumofsquares_ldist_f_surv_obs__num.col(cdist_sumofsquares_ldist_f_surv_obs__time_idx)).sum());
 
                         auto cur_cdist_nll = (((((cdist_sumofsquares_ldist_f_surv_model__num.col(cdist_sumofsquares_ldist_f_surv_model__time_idx) / cdist_sumofsquares_ldist_f_surv_model__sstotal) - (cdist_sumofsquares_ldist_f_surv_obs__num.col(cdist_sumofsquares_ldist_f_surv_obs__time_idx) / cdist_sumofsquares_ldist_f_surv_obs__sstotal))).pow((double)(2)))).sum();
 
@@ -2014,7 +2049,7 @@ Type objective_function<Type>::operator() () {
 
                         if ( cdist_sumofsquares_matp_f_surv_model__stock_idx >= 0 ) {
                             // Convert fish_imm_f_surv to num;
-                            cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx).col(cdist_sumofsquares_matp_f_surv_model__stock_idx) += ((matrix<Type>)(fish_imm_f_surv_cdist_sumofsquares_matp_f_surv_model_lgmatrix.matrix() * ((fish_imm_f_surv__cons.col(fish_imm__area_idx).col(fish_imm__age_idx) / avoid_zero(fish_imm__wgt.col(fish_imm__area_idx).col(fish_imm__age_idx)))).matrix())).vec();
+                            cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx).col(cdist_sumofsquares_matp_f_surv_model__stock_idx) += ((matrix<Type>)(fish_imm_f_surv_cdist_sumofsquares_matp_f_surv_model_lgmatrix.matrix() * ((fish_imm_f_surv__cons.col(fish_imm__area_idx).col(fish_imm__age_idx) / avoid_zero_div(fish_imm__wgt.col(fish_imm__area_idx).col(fish_imm__age_idx)))).matrix())).vec();
                         }
                     }
                 }
@@ -2037,7 +2072,7 @@ Type objective_function<Type>::operator() () {
 
                         if ( cdist_sumofsquares_matp_f_surv_model__stock_idx >= 0 ) {
                             // Convert fish_mat_f_surv to num;
-                            cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx).col(cdist_sumofsquares_matp_f_surv_model__stock_idx) += ((matrix<Type>)(fish_mat_f_surv_cdist_sumofsquares_matp_f_surv_model_lgmatrix.matrix() * ((fish_mat_f_surv__cons.col(fish_mat__area_idx).col(fish_mat__age_idx) / avoid_zero(fish_mat__wgt.col(fish_mat__area_idx).col(fish_mat__age_idx)))).matrix())).vec();
+                            cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx).col(cdist_sumofsquares_matp_f_surv_model__stock_idx) += ((matrix<Type>)(fish_mat_f_surv_cdist_sumofsquares_matp_f_surv_model_lgmatrix.matrix() * ((fish_mat_f_surv__cons.col(fish_mat__area_idx).col(fish_mat__age_idx) / avoid_zero_div(fish_mat__wgt.col(fish_mat__area_idx).col(fish_mat__age_idx)))).matrix())).vec();
                         }
                     }
                 }
@@ -2050,7 +2085,7 @@ Type objective_function<Type>::operator() () {
 
                 if ( cdist_sumofsquares_matp_f_surv_model__time_idx >= 0 ) {
                     for (auto cdist_sumofsquares_matp_f_surv_model__stock_idx = 0; cdist_sumofsquares_matp_f_surv_model__stock_idx <= 1; cdist_sumofsquares_matp_f_surv_model__stock_idx++) {
-                        auto cdist_sumofsquares_matp_f_surv_model__sstotal = avoid_zero((cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx)).sum());
+                        auto cdist_sumofsquares_matp_f_surv_model__sstotal = avoid_zero_div((cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx)).sum());
 
                         auto cdist_sumofsquares_matp_f_surv_obs__time_idx = intlookup_getdefault(cdist_sumofsquares_matp_f_surv_obs__times, (cur_year*100 + cur_step), -1) - 1;
 
@@ -2058,7 +2093,7 @@ Type objective_function<Type>::operator() () {
                             auto cdist_sumofsquares_matp_f_surv_obs__stock_idx = cdist_sumofsquares_matp_f_surv_model__stock_idx;
 
                             if ( cdist_sumofsquares_matp_f_surv_obs__stock_idx >= 0 ) {
-                                auto cdist_sumofsquares_matp_f_surv_obs__sstotal = avoid_zero((cdist_sumofsquares_matp_f_surv_obs__num.col(cdist_sumofsquares_matp_f_surv_obs__time_idx)).sum());
+                                auto cdist_sumofsquares_matp_f_surv_obs__sstotal = avoid_zero_div((cdist_sumofsquares_matp_f_surv_obs__num.col(cdist_sumofsquares_matp_f_surv_obs__time_idx)).sum());
 
                                 auto cur_cdist_nll = (((((cdist_sumofsquares_matp_f_surv_model__num.col(cdist_sumofsquares_matp_f_surv_model__time_idx).col(cdist_sumofsquares_matp_f_surv_model__stock_idx) / cdist_sumofsquares_matp_f_surv_model__sstotal) - (cdist_sumofsquares_matp_f_surv_obs__num.col(cdist_sumofsquares_matp_f_surv_obs__time_idx).col(cdist_sumofsquares_matp_f_surv_obs__stock_idx) / cdist_sumofsquares_matp_f_surv_obs__sstotal))).pow((double)(2)))).sum();
 
