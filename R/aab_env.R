@@ -133,21 +133,37 @@ g3_env$as_numeric_vec <- g3_native(r = function (x) x, cpp = '[](vector<Type> x)
 
 
 # Sum (orig_vec) & (new_vec) according to ratio of (orig_amount) & (new_amount)
+# If there's nothing in either (orig_amount + new_amount == 0), return orig_vec,
+# i.e. an empty cell keeps it's mean weight, rather than becoming 0.
+# NB: The condition has to be on the total, and the unused branch still has to
+#     avoid_zero(). TMB evaluates both branches of a CondExp, and a 0/0 in the
+#     unused branch gives a NaN gradient
 g3_env$ratio_add_pop <- g3_native(r = function(orig_vec, orig_amount, new_vec, new_amount) {
-    (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount)
+    total <- orig_amount + new_amount
+    out <- (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total)
+    empty <- which(total == 0)
+    if (length(empty) > 0) out[empty] <- rep_len(orig_vec, length(out))[empty]
+    out
 }, cpp = '
 template<typename T, TYPE_IS_SCALAR(T)>
 T __fn__(T orig_vec, T orig_amount, T new_vec, T new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    T total = orig_amount + new_amount;
+    return CppAD::CondExpEq(total, (T)0.0, orig_vec, (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total));
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 array<T> __fn__(array<T> orig_vec, array<T> orig_amount, array<T> new_vec, array<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    array<T> total = orig_amount + new_amount;
+    array<T> out = (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total);
+    for (int i = 0; i < out.size(); i++) out(i) = CppAD::CondExpEq(total(i), (T)0.0, (T)orig_vec(i), (T)out(i));
+    return out;
 }
 template<typename T, TYPE_IS_SCALAR(T), typename NVT, typename NAT>
 array<T> __fn__(array<T> orig_vec, array<T> orig_amount, NVT new_vec, NAT new_amount) {
     vector<T> new_amount2 = new_amount; // NB: Force to vector so we dont try to repeatedly use an Eigen derived vector
-    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(orig_amount + new_amount);
+    array<T> total = orig_amount + new_amount2;
+    array<T> out = (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(total);
+    for (int i = 0; i < out.size(); i++) out(i) = CppAD::CondExpEq(total(i), (T)0.0, (T)orig_vec(i), (T)out(i));
+    return out;
 }
 /*
 template<typename T, TYPE_IS_SCALAR(T)>

@@ -9,6 +9,7 @@
 * g3l_catchdistribution() / g3l_abundancedistribution() / g3l_sparsesample(): With retro_years & project_years, time points the model reached by projecting (e.g. into the years removed by retro_years) were compared to the observations. They are still reported, but no longer part of the nll
 * Fix .pow() compilation under Eigen 5 (RcppEigen >= 0.5) - #284
 * Support passing likelihood functions via variables - #283
+* Stop zeroing mean weight for empty stocks - #286
 
 ## Breaking changes
 * g3l_distribution_surveyindices_*(): nll is added once the model has finished (or at the start of any projection), rather than at the final data point. Model arrays are NaN for time points the model doesn't reach

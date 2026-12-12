@@ -66,10 +66,37 @@ ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__num, c("time"))), as.vec
     `2005-01` = 0, `2005-02` = 0,
     NULL ))), "dstart_pred_a__num: Fished to extinction, remains finite")
 ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__wgt, c("time"))), as.vector(c(
-    `2000-01` = 44000, `2000-02` = 43999.9999999995, `2001-01` = 39982.1098368574,
-    `2001-02` = 4704.465940942, `2002-01` = 22.6095830583, `2002-02` = 0.0085358984,
-    `2003-01` = 0.0001959993, `2003-02` = 1.5617e-05, `2004-01` = 4.261e-07,
-    `2004-02` = 3.91e-08, `2005-01` = 9e-10, `2005-02` = 1e-09,
+    # NB: Empty cells keep their mean weight, so the total doesn't go to 0 with numbers
+    `2000-01` = 44000, `2000-02` = 44000, `2001-01` = 39982.1098369,
+    `2001-02` = 8342.68386629, `2002-01` = 7299.04543376, `2002-02` = 7276.4443866,
+    `2003-01` = 10914.6539721, `2003-02` = 10914.6537917, `2004-01` = 14552.8717018,
+    `2004-02` = 14552.8717014, `2005-01` = 18191.0896268, `2005-02` = 18191.0896268,
     NULL ))), "dstart_pred_a__wgt: Fished to extinction, remains finite")
+ok(all(r$dstart_pred_a__wgt > 0), "dstart_pred_a__wgt: No mean weights went to zero")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, g3_test_tmb = 2)
+
+# Length weightjones also divides by mean weight, this should also remain finite
+length_actions <- actions
+length_actions[[7]] <- g3a_growmature(pred_a, impl_f = gadget3::g3a_grow_impl_bbinom(
+    delta_len_f = g3a_grow_length_weightjones(),
+    delta_wgt_f = g3a_grow_weight_weightjones(),
+    maxlengthgroupgrowth = 2L) )
+length_actions <- c(length_actions, list(
+    g3a_report_history(length_actions, "__num$|__wgt$", out_prefix="dend_"),  # NB: Late reporting
+    NULL))
+model_fn <- g3_to_r(length_actions)
+model_cpp <- g3_to_tmb(length_actions)
+params.len <- attr(model_cpp, "parameter_template")
+# NB: Copy values from params.in, but not order, which differs in this model
+cols <- c("value", "optimise", "lower", "upper")
+common <- intersect(params.in$switch, params.len$switch)
+params.len[common, cols] <- params.in[common, cols]
+
+nll <- model_fn(params.len) ; r <- attributes(nll) ; nll <- as.vector(nll)
+ok(is.finite(nll), "g3a_grow_length_weightjones: nll finite")
+ok(ut_cmp_equal(as.vector(tail(g3_array_agg(r$dend_pred_a__num, c("time")), 1)), 0), "g3a_grow_length_weightjones: Fished to extinction")
+ok(all(is.finite(r$dend_pred_a__wgt)), "g3a_grow_length_weightjones: dend_pred_a__wgt remains finite")
+ok(all(r$dend_pred_a__wgt > 0), "g3a_grow_length_weightjones: No mean weights went to zero")
+
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.len, g3_test_tmb = 2)
