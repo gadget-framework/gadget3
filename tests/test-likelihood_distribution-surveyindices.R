@@ -106,3 +106,64 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years, ", proje
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
 })
+
+ok_group("g3l_distribution_surveyindices_log: Observations of 0 ignored, result doesn't depend on units", {
+    prey_b <- g3_stock('prey_b', seq(1, 5, by = 1)) |> g3s_livesonareas(1) |> g3s_age(1, 5)
+    prey_b__init <- g3_stock_instance(prey_b)
+    prey_b__init[] <- seq(1000, 5000, length.out = length(prey_b__init))
+
+    obs_si <- expand.grid(
+        year = 2000:2005,
+        age = 2:3)
+    obs_si$number <- runif(nrow(obs_si), 100, 200)
+    obs_si[obs_si$year == 2002 & obs_si$age == 2, 'number'] <- 0
+
+    si_model <- function (obs_scale) {
+        obs <- obs_si
+        obs$number <- obs$number * obs_scale
+        actions <- list(
+            g3a_time(2000, 2005),
+            gadget3:::g3a_initialconditions_manual(
+                prey_b,
+                num_f = g3_formula(stock_ss(prey_b__init) * g3_param("init_scale", value = 1), prey_b__init = prey_b__init),
+                wgt_f = 10),
+            # NB: No ageing, so every age keeps some fish
+            g3a_naturalmortality(prey_b, g3a_naturalmortality_exp(g3_parameterized("M", by_stock = FALSE, value = 0.2))),
+            g3l_abundancedistribution("silog",
+                obs,
+                function_f = g3l_distribution_surveyindices_log(alpha = NULL, beta = 1),
+                stocks = list(prey_b),
+                report = TRUE),
+            gadget3:::g3l_test_dummy_likelihood() )
+        list(fn = g3_to_r(actions), cpp = g3_to_tmb(actions))
+    }
+    nll_of <- function (m, init_scale = 1) {
+        params <- attr(m$fn, 'parameter_template')
+        params$init_scale <- init_scale
+        r <- m$fn(params)
+        attr(r, 'nll_adist_surveyindices_log_silog__num')
+    }
+
+    m <- si_model(1)
+    params <- attr(m$fn, 'parameter_template')
+    r <- m$fn(params)
+    exp_nll <- 0
+    for (age in unique(obs_si$age)) {
+        N <- log(attr(r, 'adist_surveyindices_log_silog_model__num')[, , paste0('age', age)])
+        I <- log(obs_si[obs_si$age == age, 'number'])
+        finites <- is.finite(N) & is.finite(I)
+        alpha <- mean(I[finites] - N[finites])
+        exp_nll <- exp_nll + sum((alpha + N[finites] - I[finites])**2)
+    }
+    ok(ut_cmp_equal(sum(attr(r, 'nll_adist_surveyindices_log_silog__num')), exp_nll), "nll: Matches expected, ignoring the observation of 0")
+    ok(is.finite(as.vector(r)), "nll: Finite with an observation of 0")
+
+    ok(ut_cmp_equal(sum(nll_of(si_model(1e-6))), sum(nll_of(m))), "nll: Observations in different units (x 1e-6) give the same result")
+
+    gadget3:::ut_tmb_r_compare2(m$fn, m$cpp, params)
+    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+        params$optimise[params$switch %in% c("init_scale", "M")] <- TRUE
+        obj <- g3_tmb_adfun(m$cpp, params, silent = TRUE)
+        ok(all(is.finite(obj$gr())), "TMB gradient: Finite with an observation of 0")
+    }
+})
