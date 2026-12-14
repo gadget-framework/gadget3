@@ -161,6 +161,8 @@ g3l_sparsesample(
 
     If either \var{alpha} or \var{beta} is not provided, then linear regression is
     performed on \eqn{N} vs \eqn{\nu} for each value in table, and the optimal value used for each.
+
+    With \code{fit = "log"}, observations of 0 can't be compared on a log scale, so are ignored.
   }
   \subsection{g3l_sparsesample_sumsquares}{
     Returns a \link{formula} for use as \var{function_f}:

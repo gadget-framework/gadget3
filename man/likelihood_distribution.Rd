@@ -395,6 +395,8 @@ g3_distribution_preview(
     performed on \eqn{N}, \eqn{\nu} over time for each area/age/length combination.
     The used values will be stored in a \code{cdist_\var{nll_name}_model__param} array and
     reported after model run, whether calculated or hard-coded.
+
+    Observations of 0 can't be compared on a log scale, so are ignored.
   }
   \subsection{g3l_distribution_surveyindices_linear}{
     Returns a \link{formula} for use as \var{function_f}:
