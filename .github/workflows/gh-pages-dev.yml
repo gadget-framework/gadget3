@@ -9,6 +9,11 @@ on:
 
 name: Render development documentation
 
+# A newer push to master supersedes any documentation still being built
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   documentation:
     runs-on: ubuntu-latest
