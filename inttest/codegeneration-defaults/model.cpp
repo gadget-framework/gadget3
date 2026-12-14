@@ -112,16 +112,23 @@ array<typename T::value_type> g3a_grow_vec_extrude(const Eigen::DenseBase<T>& ve
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 T ratio_add_pop(T orig_vec, T orig_amount, T new_vec, T new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    T total = orig_amount + new_amount;
+    return CppAD::CondExpEq(total, (T)0.0, orig_vec, (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total));
 }
 template<typename T, TYPE_IS_SCALAR(T)>
 array<T> ratio_add_pop(array<T> orig_vec, array<T> orig_amount, array<T> new_vec, array<T> new_amount) {
-    return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
+    array<T> total = orig_amount + new_amount;
+    array<T> out = (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total);
+    for (int i = 0; i < out.size(); i++) out(i) = CppAD::CondExpEq(total(i), (T)0.0, (T)orig_vec(i), (T)out(i));
+    return out;
 }
 template<typename T, TYPE_IS_SCALAR(T), typename NVT, typename NAT>
 array<T> ratio_add_pop(array<T> orig_vec, array<T> orig_amount, NVT new_vec, NAT new_amount) {
     vector<T> new_amount2 = new_amount; // NB: Force to vector so we dont try to repeatedly use an Eigen derived vector
-    return (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(orig_amount + new_amount);
+    array<T> total = orig_amount + new_amount2;
+    array<T> out = (orig_vec * orig_amount + new_vec * new_amount2) / avoid_zero(total);
+    for (int i = 0; i < out.size(); i++) out(i) = CppAD::CondExpEq(total(i), (T)0.0, (T)orig_vec(i), (T)out(i));
+    return out;
 }
 /*
 template<typename T, TYPE_IS_SCALAR(T)>
@@ -323,6 +330,9 @@ Type objective_function<Type>::operator() () {
     array<Type> combined(total_lgs,2);
     combined.col(0) = growth_matrix.colwise().sum();
     combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero(growth_matrix.colwise().sum()).array().transpose();
+    // Length groups nothing grew into keep their previous mean weight, rather than becoming 0
+    // NB: TMB evaluates both branches, so the division above still needs avoid_zero()
+    for (int i = 0; i < total_lgs; i++) combined(i, 1) = CppAD::CondExpEq(combined(i, 0), (Type)0.0, input_wgt(i), combined(i, 1));
     return combined;
 };
     int cur_time = -1;

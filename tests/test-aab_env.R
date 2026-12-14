@@ -41,9 +41,13 @@ ratio_add_pop_inp_orig_ar <- as.array(runif(10) * 100)
 ratio_add_pop_inp_orig_amount <- as.array(floor(runif(10) * 10))
 ratio_add_pop_inp_new_ar <- as.array(runif(10) * 100)
 ratio_add_pop_inp_new_amount <- as.array(floor(runif(10) * 10))
+ratio_add_pop_inp_orig_amount[c(1, 3)] <- 0  # NB: Nothing in orig
+ratio_add_pop_inp_new_amount[c(1, 4)] <- 0  # NB: Nothing in new. 1 is now empty
+ratio_add_pop_inp_orig_amount[2] <- 3  # NB: Scalar test isn't empty
 ratio_add_pop_output <- rep(0, 10)
 ratio_add_pop_output_derived <- rep(0, 10)
 ratio_add_pop_output_scalar <- 0
+ratio_add_pop_output_scalar_empty <- 0
 actions <- c(actions, ~{
     comment('ratio_add_pop')
     ratio_add_pop_output <- ratio_add_pop(
@@ -55,7 +59,11 @@ actions <- c(actions, ~{
     ratio_add_pop_output_scalar <- ratio_add_pop(
         ratio_add_pop_inp_orig_ar[[2]], ratio_add_pop_inp_orig_amount[[2]],
         ratio_add_pop_inp_new_ar[[2]], ratio_add_pop_inp_new_amount[[2]])
+    ratio_add_pop_output_scalar_empty <- ratio_add_pop(
+        ratio_add_pop_inp_orig_ar[[1]], ratio_add_pop_inp_orig_amount[[1]],
+        ratio_add_pop_inp_new_ar[[1]], ratio_add_pop_inp_new_amount[[1]])
     REPORT(ratio_add_pop_output)
+    REPORT(ratio_add_pop_output_scalar_empty)
     REPORT(ratio_add_pop_output_derived)
     REPORT(ratio_add_pop_output_scalar)
 })
@@ -68,6 +76,12 @@ expecteds$ratio_add_pop_output_derived <-
     ratio_add_pop_inp_new_ar * ((ratio_add_pop_inp_new_amount * ratio_add_pop_inp_orig_amount) / derived_total)
 expecteds$ratio_add_pop_output_scalar <- ratio_add_pop_inp_orig_ar[[2]] * (ratio_add_pop_inp_orig_amount[[2]] / ratio_add_pop_total[[2]]) +
     ratio_add_pop_inp_new_ar[[2]] * (ratio_add_pop_inp_new_amount[[2]] / ratio_add_pop_total[[2]])
+# Empty cells keep orig_ar, rather than becoming 0
+ratio_add_pop_empty <- (ratio_add_pop_inp_orig_amount + ratio_add_pop_inp_new_amount) == 0
+expecteds$ratio_add_pop_output[ratio_add_pop_empty] <- ratio_add_pop_inp_orig_ar[ratio_add_pop_empty]
+derived_empty <- (ratio_add_pop_inp_orig_amount + (ratio_add_pop_inp_new_amount * ratio_add_pop_inp_orig_amount)) == 0
+expecteds$ratio_add_pop_output_derived[derived_empty] <- ratio_add_pop_inp_orig_ar[derived_empty]
+expecteds$ratio_add_pop_output_scalar_empty <- ratio_add_pop_inp_orig_ar[[1]]
 
 # nonconform_mult
 nonconform_inp1 <- array(runif(4*3*2), dim = c(4,3,2))

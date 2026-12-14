@@ -200,10 +200,18 @@ structure(function (param = parameter_template)
         growth.matrix <- growth.matrix * input_num
         wgt.matrix <- growth.matrix * (wgt.matrix + input_wgt)
         growth.matrix.sum <- colSums(growth.matrix)
-        return(array(c(growth.matrix.sum, colSums(wgt.matrix)/avoid_zero(growth.matrix.sum)), dim = c(na, 2)))
+        wgt.out <- colSums(wgt.matrix)/avoid_zero(growth.matrix.sum)
+        empty <- which(growth.matrix.sum == 0)
+        wgt.out[empty] <- input_wgt[empty]
+        return(array(c(growth.matrix.sum, wgt.out), dim = c(na, 2)))
     }
     ratio_add_pop <- function(orig_vec, orig_amount, new_vec, new_amount) {
-        (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero(orig_amount + new_amount)
+        total <- orig_amount + new_amount
+        out <- (orig_vec * orig_amount + new_vec * new_amount)/avoid_zero(total)
+        empty <- which(total == 0)
+        if (length(empty) > 0) 
+            out[empty] <- rep_len(orig_vec, length(out))[empty]
+        out
     }
     cur_time <- -1L
     stopifnot("project_years" %in% names(param))
