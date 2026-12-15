@@ -76,8 +76,8 @@ g3l_ckmr_po <- function (
                   n_comparisons := as_integer(obsdata_pairs[[g3_idx(5), pairs_idx]]), {
                     if (birth_parent_age_idx >= g3_idx(1) && modelhist__offspring_idx >= g3_idx(1) && mopairs > 0) g3_with(
                       # expected fecundity per individual in parent stock at birth year, by age
-                      fecundity_of_parents := modelhist__spawned[,modelhist__offspring_idx] / avoid_zero(modelhist__num[,modelhist__offspring_idx]),
-                      pr_pop_bya := fecundity_of_parents[[birth_parent_age_idx]] / avoid_zero(sum(modelhist__spawned[, modelhist__offspring_idx])), {
+                      fecundity_of_parents := modelhist__spawned[,modelhist__offspring_idx] / avoid_zero_div(modelhist__num[,modelhist__offspring_idx]),
+                      pr_pop_bya := fecundity_of_parents[[birth_parent_age_idx]] / avoid_zero_div(sum(modelhist__spawned[, modelhist__offspring_idx])), {
                         nll <- nll - (weight) * dpois(mopairs, n_comparisons * unname(pr_pop_bya), log = TRUE)
                       })
                 })

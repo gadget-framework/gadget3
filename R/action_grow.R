@@ -318,7 +318,7 @@ g3a_grow_apply <- g3_native(r = function (growth.matrix, wgt.matrix, input_num, 
 
     # Sum together all length group brackets for both length & weight
     growth.matrix.sum <- colSums(growth.matrix)
-    wgt.out <- colSums(wgt.matrix) / avoid_zero(growth.matrix.sum)
+    wgt.out <- colSums(wgt.matrix) / avoid_zero_div(growth.matrix.sum)
     # Length groups nothing grew into keep their previous mean weight, rather than becoming 0
     empty <- which(growth.matrix.sum == 0)
     wgt.out[empty] <- input_wgt[empty]
@@ -336,12 +336,12 @@ g3a_grow_apply <- g3_native(r = function (growth.matrix, wgt.matrix, input_num, 
     // Sum together all length group brackets for both length & weight
     array<Type> combined(total_lgs,2);
     combined.col(0) = growth_matrix.colwise().sum();
-    combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero(growth_matrix.colwise().sum()).array().transpose();
+    combined.col(1) = weight_matrix.colwise().sum().array().rowwise() / avoid_zero_div(growth_matrix.colwise().sum()).array().transpose();
     // Length groups nothing grew into keep their previous mean weight, rather than becoming 0
-    // NB: TMB evaluates both branches, so the division above still needs avoid_zero()
+    // NB: TMB evaluates both branches, so the division above still needs avoid_zero_div()
     for (int i = 0; i < total_lgs; i++) combined(i, 1) = CppAD::CondExpEq(combined(i, 0), (Type)0.0, input_wgt(i), combined(i, 1));
     return combined;
-}', depends = c("avoid_zero"))
+}', depends = c("avoid_zero_div"))
 
 # Combined growth / maturity step for a stock
 # - impl_f: formulae for growth implmentation, e.g. g3a_grow_impl_bbinom()
