@@ -19,6 +19,8 @@ core
 ^docs$
 ^notes$
 ^cran-comments$
+^AGENTS\.md$
+^CLAUDE\.md$
 ^.*\.Rproj$
 ^\.Rproj\.user$
 

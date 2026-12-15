@@ -12,6 +12,11 @@ on:
 
 name: R-CMD-check
 
+# Cancel superseded runs for a pull request, but let every push to master / tag finish
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}

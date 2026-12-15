@@ -22,6 +22,7 @@ ut_tmb_r_compare2 <- function (
         g3_test_tmb = 1,
         gdbsource = FALSE,
         test_tmb_fn = TRUE,
+        test_gr = TRUE,
         skip_re = NULL,
         tolerance = 1e-5 ) {
     dearray <- function (x) {
@@ -91,6 +92,16 @@ ut_tmb_r_compare2 <- function (
     r_result <- model_fn(param_template)
 
     val_test("nll", TMB = model_tmb_nll, R = as.vector(r_result))
+    if (test_gr && !isTRUE(any(param_template$random))) {
+        # NB: R & TMB can agree on values whilst the gradient is NaN, e.g. a 0/0 in the unused
+        #     branch of a CondExp. Skipped with random effects, as gr() would optimise them
+        model_tmb_gr <- as.vector(model_tmb$gr())
+        names(model_tmb_gr) <- names(model_tmb$par)
+        if (!all(is.finite(model_tmb_gr))) {
+            writeLines(paste("# Non-finite gradient:", names(model_tmb_gr)[!is.finite(model_tmb_gr)]))
+        }
+        unittest::ok(all(is.finite(model_tmb_gr)), "TMB gradient is finite")
+    }
     for (n in names(attributes(r_result))) {
         val_test(n, TMB = dearray(model_tmb_report[[n]]), R = dearray(attr(r_result, n)))
     }
