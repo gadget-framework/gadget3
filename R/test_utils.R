@@ -15,16 +15,18 @@ g3l_test_dummy_likelihood <- function (
 }
 
 # Should tests compare R model runs with (backend), for a test at (test_level)?
-# G3_TEST lists the backends to compare with, separated by ":", e.g. G3_TEST="tmb:tmb2":
+# G3_TEST lists the backends to compare with, separated by ":", e.g. G3_TEST="rtmb:tmb:tmb2":
+# - rtmb: RTMB, for tests at every test_level, as taping is quick
 # - tmb: TMB, for tests at test_level 1
 # - tmb2: TMB, for tests at test_level 2 as well, extra cases that only the full run needs
 # Unset or empty compares with nothing, so tests only run R
 ut_test_backend <- function (backend, test_level = 1) {
     g3_test <- strsplit(Sys.getenv("G3_TEST"), ":", fixed = TRUE)[[1]]
     g3_test <- g3_test[nzchar(g3_test)]
-    unknown <- setdiff(g3_test, c("tmb", "tmb2"))
+    unknown <- setdiff(g3_test, c("rtmb", "tmb", "tmb2"))
     if (length(unknown) > 0) stop("Unknown backends in G3_TEST: ", paste(unknown, collapse = ", "))
 
+    if (backend == "rtmb") return("rtmb" %in% g3_test)
     if (backend == "tmb") return(
         (test_level <= 1 && any(c("tmb", "tmb2") %in% g3_test)) ||
         (test_level <= 2 && "tmb2" %in% g3_test) )

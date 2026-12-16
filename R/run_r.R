@@ -8,13 +8,22 @@ g3_to_r <- function(
         trace = FALSE,
         strict = FALSE,
         cmp_options = list(optimize = 3) ) {
+    g3_to_r_backend("r", actions, work_dir = work_dir, trace = trace, strict = strict, cmp_options = cmp_options,
+        # NB: R envs look like globalenv() <- package:attached <- package:attached <- .. <- baseenv() <- emptyenv()
+        #     Attach to one up from globalenv()
+        fn_env = parent.env(globalenv()) )
+}
+
+# Compile actions into an R function for (backend), either "r" for plain R
+# (g3_to_r()), or "rtmb" for RTMB (g3_to_rtmb()). (fn_env) is the parent of
+# the function's environment
+g3_to_r_backend <- function(backend, actions, work_dir, trace, strict, cmp_options, fn_env) {
+    backend <- match.arg(backend, c("r", "rtmb"))
     collated_actions <- g3_collate(actions)
     all_actions <- f_concatenate(c(
         collated_actions,
         NULL), parent = g3_env, wrap_call = call("while", TRUE))
-    # NB: R envs look like globalenv() <- package:attached <- package:attached <- .. <- baseenv() <- emptyenv()
-    #     Attach to one up from globalenv()
-    model_env <- new.env(parent = parent.env(globalenv()))
+    model_env <- new.env(parent = fn_env)
     scope <- list()
 
     # R always reports
@@ -122,6 +131,9 @@ g3_to_r <- function(
                     && !(var_name %in% names(scope))) {
                 var_defns(attr(all_defns[[var_name]], 'g3_native_depends'), env)
                 native_defn <- all_defns[[var_name]]
+                if (backend == "rtmb" && !is.null(attr(native_defn, 'g3_native_rtmb'))) {
+                    native_defn <- attr(native_defn, 'g3_native_rtmb')
+                }
                 if (is.function(native_defn)) {
                     fn_defn <- native_defn
                     environment(fn_defn) <- env  # TODO: This should be the output function scope, not env.
@@ -222,6 +234,12 @@ g3_to_r <- function(
     # Wrap all steps in a function call
     out <- call("function", pairlist(param = quote( parameter_template )), as.call(c(
         list(as.symbol(open_curly_bracket)),
+        if (backend == "rtmb") list(quote({
+            # NB: Put AD comparisons on the tape as 0/1 (see ratio_add_pop()), rather than an error
+            tapeconfig_orig <- RTMB::TapeConfig()
+            RTMB::TapeConfig(comparison = "tape")
+            on.exit(RTMB::TapeConfig(tapeconfig_orig))
+        })),
         # Prefix with df -> list converstion, if needed
         list(substitute( if (is.data.frame(param)) {
             param_lower <- structure(param$lower, names = param$switch)
@@ -259,13 +277,16 @@ g3_to_r <- function(
     # Add parameter template to environment for param default to use
     # NB: g3_to_r() returns the list form of the template. The aim is to eventually remove the list
     #     form entirely, leaving only the data.frame form
-    model_env$parameter_template <- parameter_template_to_list(parameter_template)
+    if (backend == "r") parameter_template <- parameter_template_to_list(parameter_template)
+    model_env$parameter_template <- parameter_template
 
     # Attach data to model as closure, compile
     environment(out) <- model_env
     out <- g3_r_compile(out, work_dir = work_dir, cmp_options = cmp_options)
 
-    class(out) <- c("g3_r", class(out))
+    # NB: An RTMB model is g3_rtmb, not g3_r, as gadgetutils runs g3_r models in R for reports, and
+    #     RTMB::REPORT() doesn't work outside MakeADFun()
+    class(out) <- c(paste0("g3_", backend), class(out))
     attr(out, 'actions') <- actions
     attr(out, 'parameter_template') <- model_env$parameter_template
     return(out)

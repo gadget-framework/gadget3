@@ -11,7 +11,12 @@
 #     e.g. list(quote(dpois), 'Type', 'Type', 'int')
 #   - NULL, for a native function of the same name
 # - depends: List of other things in the environment this depends on, e.g. extra functions
-g3_native <- function(r, cpp, depends = c()) {
+# - rtmb: The version for g3_to_rtmb(), either:
+#   - NULL, to use r
+#   - An R function object
+#   - The name of an R function as a symbol or namespaced call, as r. A name is looked up in RTMB's
+#     exports, then base
+g3_native <- function(r, cpp, depends = c(), rtmb = NULL) {
     # NB: We get away with using quote(as.numeric) for native functions with native
     #     evaluation since R will be looking for a function, not value.
     #     Ideally we'd be using a reference to base::as.numeric, but that's causing
@@ -23,6 +28,8 @@ g3_native <- function(r, cpp, depends = c()) {
     #     a package-level g3_native() would mask dpois within the package
     for (fn_name in depends) if (is.function(g3_env[[fn_name]])) environment(out)[[fn_name]] <- g3_env[[fn_name]]
     attr(out, "g3_native_cpp") <- cpp
+    # NB: g3_to_rtmb() uses (rtmb) if given, otherwise (r)
+    attr(out, "g3_native_rtmb") <- rtmb
     # Turn depends vector into something that calls each item, to work with var_defns
     attr(out, "g3_native_depends") <- as.call(c(as.symbol("{"), lapply(depends, as.symbol)))  # }
     class(out) <- c("g3_native", class(out))
