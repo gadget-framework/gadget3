@@ -265,7 +265,7 @@ g3a_otherfood_normalcv(
       \item{\eqn{M}}{\var{M} argument, by default model parameter named \code{(stock).M.(age)}}
       \item{\eqn{F_{0}}}{\var{init_F} argument, by default model parameter named \code{init.F}}
       \item{\eqn{a_{0}}}{\var{recage} argument, by default model parameter named \code{recage}}
-      \item{p}{\var{proportion} argument, by default \code{1}}
+      \item{\eqn{p}}{\var{proportion} argument, by default \code{1}}
     }
   }
   \subsection{g3a_otherfood}{
