@@ -16,7 +16,7 @@
 \usage{
 g3_stock(var_name, lengthgroups, open_ended = TRUE)
 
-g3_stock_instance(stock, init_value = NA, desc = "")
+g3_stock_instance(stock, init_value = NA_real_, desc = "")
 
 g3_fleet(var_name)
 

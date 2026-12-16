@@ -152,3 +152,14 @@ ok(ut_cmp_equal(
     10), "stock_wonky__plusdl")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+
+ok_group("g3_stock_instance", {
+    stock <- g3_stock('st', 1:5) |> g3s_age(1, 3)
+    ok(ut_cmp_identical(
+        g3_stock_instance(stock),
+        array(NA_real_, dim = c(length = 5L, age = 3L), dimnames = list(length = c("1:2", "2:3", "3:4", "4:5", "5:Inf"), age = c("age1", "age2", "age3")))),
+        "Default is a numeric NA array, not a logical one")
+    ok(ut_cmp_identical(
+        g3_stock_instance(stock, 0)[[1]],
+        0), "init_value sets contents")
+})

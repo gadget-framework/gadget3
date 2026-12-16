@@ -368,10 +368,13 @@ g3a_growmature <- function(stock,
     stock__num <- g3_stock_instance(stock, 0)
     stock__wgt <- g3_stock_instance(stock, 1)
     stock__growth_num <- g3_stock_instance(stock)
+    # NB: NA_real_, so these are numeric arrays, as g3_stock_instance()
     stock__growth_l <- array(
+        NA_real_,
         dim = c(length = stock$dim$length, delta = length(impl_f$delta_dim)),
         dimnames = list(length = stock$dimnames$length, delta = impl_f$delta_dim))
     stock__growth_w <- array(
+        NA_real_,
         dim = c(length = stock$dim$length, delta = length(impl_f$delta_dim)),
         dimnames = list(length = stock$dimnames$length, delta = impl_f$delta_dim))
     stock__transitioning_num <- g3_stock_instance(stock, 0)
