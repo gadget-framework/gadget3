@@ -1112,16 +1112,6 @@ g3_tmb_adfun <- function(
     model_params <- attr(cpp_code, 'parameter_template')
     if ("Type" %in% ...names()) warning("'Type' isn't a TMB::MakeADFun parameter, use 'type'")
 
-    if (!dir.exists(work_dir)) dir.create(work_dir, showWarnings = FALSE, recursive = TRUE)
-
-    # Combine defaults, compile_args$flags & compile_flags together
-    compile_args$flags <- paste(c(
-        "-std=gnu++17",  # We need C++17 for function templates returning auto
-        "-Wno-ignored-attributes",
-        "-DEIGEN_PERMANENTLY_DISABLE_STUPID_WARNINGS",
-        compile_args$flags,
-        compile_flags), collapse = " ")
-
     # If parameters is a list, merge into our data.frames
     if (!is.data.frame(parameters) && is.list(parameters)) {
         tmp_param <- model_params
@@ -1132,8 +1122,7 @@ g3_tmb_adfun <- function(
     # Make sure required columns are there
     stopifnot(
         is.data.frame(parameters),
-        'switch' %in% names(parameters),
-        'value' %in% names(parameters))
+        all(c('switch', 'type', 'value', 'optimise', 'random') %in% names(parameters)))
 
     # At least param should match
     if (!identical(model_params$switch, parameters$switch)) {
@@ -1147,8 +1136,47 @@ g3_tmb_adfun <- function(
     }
 
     if (!any(parameters$optimise) && !any(parameters$random)) {
-        stop("No parameters with optimise=TRUE or random=TRUE. Set at least one optimisable parameter to run under TMB")
+        stop("No parameters with optimise=TRUE or random=TRUE. Set at least one optimisable parameter")
     }
+    if (any(parameters$random & parameters$optimise)) {
+        stop("Parameters with random=TRUE & optimise=TRUE doesn't make sense: ", paste(
+            parameters[parameters$random & parameters$optimise, 'switch'],
+            collapse = ","))
+    }
+
+    if (inherits(cpp_code, "g3_rtmb")) {
+        # NB: Only arguments given explicitly, not defaults that may come from options()
+        if (!missing(compile_flags)) stop("compile_flags is only for g3_to_tmb() models, not g3_to_rtmb()")
+        if (!missing(work_dir)) stop("work_dir is only for g3_to_tmb() models, not g3_to_rtmb()")
+        if (!missing(output_script)) stop("output_script is only for g3_to_tmb() models, not g3_to_rtmb()")
+        if (!missing(compile_args)) stop("compile_args is only for g3_to_tmb() models, not g3_to_rtmb()")
+        if (identical(list(...)[["type"]], "Fun")) stop(
+            "RTMB has no objective without derivatives (type = \"Fun\"). ",
+            "For single model runs, use g3_to_r() with the same actions")
+        return(adfun_rtmb(cpp_code, parameters, ...))
+    }
+    if (inherits(cpp_code, "g3_cpp")) return(adfun_tmb(
+        cpp_code,
+        parameters,
+        compile_flags = compile_flags,
+        work_dir = work_dir,
+        output_script = output_script,
+        compile_args = compile_args,
+        ... ))
+    stop("cpp_code should be the output of g3_to_tmb() or g3_to_rtmb()")
+}
+
+# TMB half of g3_tmb_adfun(): Compile (cpp_code) & make an objective function from checked (parameters)
+adfun_tmb <- function(cpp_code, parameters, compile_flags, work_dir, output_script, compile_args, ...) {
+    if (!dir.exists(work_dir)) dir.create(work_dir, showWarnings = FALSE, recursive = TRUE)
+
+    # Combine defaults, compile_args$flags & compile_flags together
+    compile_args$flags <- paste(c(
+        "-std=gnu++17",  # We need C++17 for function templates returning auto
+        "-Wno-ignored-attributes",
+        "-DEIGEN_PERMANENTLY_DISABLE_STUPID_WARNINGS",
+        compile_args$flags,
+        compile_flags), collapse = " ")
 
     tmb_parameters <- structure(
         parameters$value,
@@ -1170,12 +1198,6 @@ g3_tmb_adfun <- function(
     } else {
         tmb_random <- cpp_escape_varname(parameters[parameters$random == TRUE, 'switch'])
         if (length(tmb_random) == 0) tmb_random <- NULL
-    }
-
-    if (any(parameters$random & parameters$optimise)) {
-        stop("Parameters with random=TRUE & optimise=TRUE doesn't make sense: ", paste(
-            parameters[parameters$random & parameters$optimise, 'switch'],
-            collapse = ","))
     }
 
     # Name cpp code based on content, so we will recompile/reload if code edit()ed

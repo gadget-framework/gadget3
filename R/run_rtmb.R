@@ -32,3 +32,39 @@ edit.g3_rtmb <- function(name = NULL, file = "", title = NULL, editor = getOptio
 print.g3_rtmb <- function(x, ..., with_environment = FALSE, with_template = FALSE) {
     print.g3_r(x, ..., with_environment = with_environment, with_template = with_template)
 }
+
+# RTMB half of g3_tmb_adfun(): Tape (model_fn) into an objective function from checked (parameters)
+adfun_rtmb <- function(model_fn, parameters, ...) {
+    if (!requireNamespace("RTMB", quietly = TRUE)) stop("RTMB needs to be installed to use g3_to_rtmb() models")
+
+    # Estimated parameters are RTMB's parameters, with logarithmic ones on
+    # the log scale and names as with g3_tmb_par(), so g3_tmb_relist() works.
+    # Everything else is fixed, and stays in the parameter data.frame as plain
+    # values, so the model can branch on them (e.g. retro_years)
+    estimated <- parameters$optimise | parameters$random
+    logarithmic <- grepl("(^|:)LOG(:|$)", parameters$type)
+    rtmb_par <- structure(
+        unclass(parameters$value)[estimated],
+        # NB: cpp_escape_varname() kept for compatibility with g3_tmb_bound(), which has no way of
+        #     knowing when to disable escaping
+        names = cpp_escape_varname(parameters$switch[estimated]))
+    rtmb_par[logarithmic[estimated]] <- lapply(rtmb_par[logarithmic[estimated]], log)
+    est_log <- logarithmic[estimated]
+
+    objective <- function (par) {
+        # NB: model_fn takes logarithmic parameters on their natural scale, as g3_to_r() models do
+        par[est_log] <- lapply(par[est_log], exp)
+        # NB: Give model_fn the parameter data.frame, not a list, as only then
+        #     does it have bounds (param_lower / param_upper) for g3l_bounds_penalty()
+        p <- parameters
+        p$value[estimated] <- par
+        model_fn(p)
+    }
+
+    random <- cpp_escape_varname(parameters$switch[parameters$random])
+    RTMB::MakeADFun(
+        objective,
+        rtmb_par,
+        random = if (length(random) > 0) random else NULL,
+        ...)
+}

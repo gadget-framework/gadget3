@@ -117,6 +117,71 @@ ut_tmb_r_compare2 <- function (
     }
 }
 
+# Compare g3_to_r() model (model_fn) with the same actions run through
+# g3_to_rtmb() & g3_tmb_adfun(): nll, reports & a finite gradient at
+# (params), and nll at each of (points), lists of parameter values to set.
+# (optimise) names parameters to also estimate, so AD values reach more of
+# the model. Give (model_rtmb) if the test changes model data in
+# environment(model_fn), and needs to do the same for RTMB.
+# NB: The RTMB objective is taped at (params), so (points) check that it
+#     follows branches (e.g. empty length groups) when parameters change
+ut_rtmb_r_compare <- function (
+        model_fn,
+        params,
+        points = list(),
+        optimise = character(0),
+        model_rtmb = g3_to_rtmb(attr(model_fn, 'actions')),
+        tolerance = 1e-6 ) {
+    if (!requireNamespace("RTMB", quietly = TRUE)) {
+        writeLines("# skip: RTMB not available")
+        return(invisible(NULL))
+    }
+    dearray <- function (x) {
+        if (is.logical(x)) x[] <- as.numeric(x)
+        attr(x, "desc") <- NULL
+        return(x)
+    }
+    if (!is.data.frame(params)) {
+        param_template <- attr(model_rtmb, 'parameter_template')
+        param_template$value[names(params)] <- params
+        params <- param_template
+    }
+    params[optimise, 'optimise'] <- TRUE
+
+    # NB: Random draws (e.g. projections) are made when taping, and fixed on
+    #     the tape after, so start every R run from the same RNG state
+    if (!exists(".Random.seed", envir = globalenv())) stats::runif(1)
+    rng_state <- get(".Random.seed", envir = globalenv())
+    rng_restore <- function () assign(".Random.seed", rng_state, envir = globalenv())
+    obj <- g3_tmb_adfun(model_rtmb, params, silent = TRUE)
+
+    rng_restore()
+    r_result <- model_fn(params)
+    unittest::ok(unittest::ut_cmp_equal(obj$fn(), as.vector(r_result), tolerance = tolerance), "RTMB and R nll match")
+    gr <- obj$gr()
+    unittest::ok(all(is.finite(gr)), "RTMB gradient is finite")
+    # NB: report() runs the model again, so draws again
+    rng_restore()
+    rtmb_report <- obj$report()
+    for (n in names(attributes(r_result))) {
+        unittest::ok(unittest::ut_cmp_equal(
+            dearray(rtmb_report[[n]]),
+            dearray(attr(r_result, n)),
+            tolerance = tolerance ), paste0("RTMB and R match: ", n))
+    }
+
+    for (i in seq_along(points)) {
+        p <- params
+        p$value[names(points[[i]])] <- points[[i]]
+        rng_restore()
+        unittest::ok(unittest::ut_cmp_equal(
+            obj$fn(g3_tmb_par(p, include_random = FALSE)),
+            as.vector(model_fn(p)),
+            tolerance = tolerance ), paste0("RTMB and R nll match at point ", i))
+    }
+    return(invisible(obj))
+}
+
 ut_cmp_code <- function(a, b, optimize = FALSE, model_body = FALSE) {
     if (rlang::is_formula(a)) a <- rlang::f_rhs(a)
     if (rlang::is_formula(b)) b <- rlang::f_rhs(b)
