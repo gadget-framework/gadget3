@@ -270,19 +270,19 @@ g3a_grow_matrix_len <- g3_native(r = function (delta_l) {
 
 g3a_grow_matrix_wgt <- g3_native(r = function (delta_w) {
     na <- dim(delta_w)[[1]]  # Number of length groups
-    n <- dim(delta_w)[[2]] - 1  # Number of lengthgroup deltas
+    n1 <- dim(delta_w)[[2]]  # Number of lengthgroup deltas, including 0
     # See stockmemberfunctions.cc:121, grow.cc:25
 
-    wgt.matrix <- array(0,c(na,na))
-    for(lg in 1:na){
-      if(lg == na) { # Maximum length group can't grow any more
-        wgt.matrix[lg,lg:na] <- delta_w[lg,1:(na - lg + 1)]
-      } else if(lg + n > na){
-        wgt.matrix[lg,lg:na] <- delta_w[lg,1:(na - lg + 1)]
-      } else {
-        wgt.matrix[lg,lg:(n + lg)] <- delta_w[lg,]
-      }
-    }
+    # The length group each element of delta_w starts in, and the one it grows into
+    # NB: Built in one assignment rather than a loop over length groups,
+    #     as each R call is a call into RTMB when taping
+    lg <- rep(seq_len(na), times = n1)
+    target <- lg + rep(seq_len(n1) - 1L, each = na)
+
+    wgt.matrix <- array(0, c(na, na))
+    # Weight changes for growth beyond the maximum length group are dropped
+    in_range <- target <= na
+    wgt.matrix[cbind(lg[in_range], target[in_range])] <- delta_w[in_range]
     return(wgt.matrix)
 }, cpp = '[](array<Type> delta_w_ar) {
     // Convert delta_l / delta_w to matrices to get 2 proper dimensions, most of this is row-based.
