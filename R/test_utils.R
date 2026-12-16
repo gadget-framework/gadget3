@@ -14,12 +14,14 @@ g3l_test_dummy_likelihood <- function (
     return(as.list(out))
 }
 
-# Compare output of TMB & R model runs
+# Compare output of R model runs with TMB when G3_TEST_TMB >= (g3_test_tmb), and
+# with RTMB when G3_TEST_TMB >= (rtmb_test_level)
 ut_tmb_r_compare2 <- function (
         model_fn,
         model_cpp,
         params,
         g3_test_tmb = 1,
+        rtmb_test_level = 3,
         gdbsource = FALSE,
         test_tmb_fn = TRUE,
         test_gr = TRUE,
@@ -61,11 +63,6 @@ ut_tmb_r_compare2 <- function (
 
     cur_g3_test_tmb <- as.integer(Sys.getenv('G3_TEST_TMB'))
     if (is.na(cur_g3_test_tmb)) cur_g3_test_tmb <- 0
-    if (cur_g3_test_tmb < g3_test_tmb) {
-        writeLines(paste("# skip: not running TMB tests", cur_g3_test_tmb, " < ", g3_test_tmb))
-        return()
-    }
-    work_dir <- Sys.getenv('G3_TEST_TMB_WORK_DIR', unset = getOption('gadget3.tmb.work_dir', default = tempdir()))
 
     if (is.data.frame(params)) {
         # Input params is already a parameter template
@@ -76,6 +73,37 @@ ut_tmb_r_compare2 <- function (
         param_template$value[names(params)] <- params
         param_template$random <- FALSE  # Comparing a fixed point, shouldn't be randomising anything since then par will use incorrect values
     }
+
+    if (cur_g3_test_tmb < rtmb_test_level) {
+        writeLines(paste("# skip: not running RTMB tests", cur_g3_test_tmb, " < ", rtmb_test_level))
+    } else if (!requireNamespace("RTMB", quietly = TRUE)) {
+        writeLines("# skip: RTMB not available")
+    } else {
+        # NB: model_cpp's actions, as tests may remove them from model_fn to
+        #     shorten output (e.g. inttest/codegeneration)
+        model_rtmb <- g3_to_rtmb(attr(model_cpp, 'actions'))
+        # NB: Tests change model data in environment(model_fn) (and model_data
+        #     for TMB), so copy it over. The generator is shared, so the names match
+        for (n in ls(environment(model_fn), all.names = TRUE)) {
+            if (n == 'parameter_template') next
+            if (!exists(n, envir = environment(model_rtmb), inherits = FALSE)) next
+            if (is.function(environment(model_fn)[[n]])) next
+            assign(n, environment(model_fn)[[n]], envir = environment(model_rtmb))
+        }
+        ut_rtmb_r_compare(
+            model_fn,
+            param_template,
+            model_rtmb = model_rtmb,
+            test_gr = test_gr,
+            skip_re = skip_re,
+            tolerance = tolerance )
+    }
+
+    if (cur_g3_test_tmb < g3_test_tmb) {
+        writeLines(paste("# skip: not running TMB tests", cur_g3_test_tmb, " < ", g3_test_tmb))
+        return()
+    }
+    work_dir <- Sys.getenv('G3_TEST_TMB_WORK_DIR', unset = getOption('gadget3.tmb.work_dir', default = tempdir()))
 
     if (gdbsource) {
         out_lines <- TMB::gdbsource(g3_tmb_adfun(model_cpp, param_template, compile_flags = c("-O0", "-g"), work_dir = work_dir, output_script = TRUE))
@@ -122,7 +150,9 @@ ut_tmb_r_compare2 <- function (
 # (params), and nll at each of (points), lists of parameter values to set.
 # (optimise) names parameters to also estimate, so AD values reach more of
 # the model. Give (model_rtmb) if the test changes model data in
-# environment(model_fn), and needs to do the same for RTMB.
+# environment(model_fn), and needs to do the same for RTMB. (test_gr) &
+# (skip_re) are as ut_tmb_r_compare2(), which calls this when G3_TEST_TMB >=
+# its (rtmb_test_level).
 # NB: The RTMB objective is taped at (params), so (points) check that it
 #     follows branches (e.g. empty length groups) when parameters change
 ut_rtmb_r_compare <- function (
@@ -131,6 +161,8 @@ ut_rtmb_r_compare <- function (
         points = list(),
         optimise = character(0),
         model_rtmb = g3_to_rtmb(attr(model_fn, 'actions')),
+        test_gr = TRUE,
+        skip_re = NULL,
         tolerance = 1e-6 ) {
     if (!requireNamespace("RTMB", quietly = TRUE)) {
         writeLines("# skip: RTMB not available")
@@ -158,12 +190,19 @@ ut_rtmb_r_compare <- function (
     rng_restore()
     r_result <- model_fn(params)
     unittest::ok(unittest::ut_cmp_equal(obj$fn(), as.vector(r_result), tolerance = tolerance), "RTMB and R nll match")
-    gr <- obj$gr()
-    unittest::ok(all(is.finite(gr)), "RTMB gradient is finite")
+    if (test_gr && !isTRUE(any(params$random))) {
+        # NB: As ut_tmb_r_compare2(), skipped with random effects, as gr() would optimise them
+        gr <- obj$gr()
+        unittest::ok(all(is.finite(gr)), "RTMB gradient is finite")
+    }
     # NB: report() runs the model again, so draws again
     rng_restore()
     rtmb_report <- obj$report()
     for (n in names(attributes(r_result))) {
+        if (!is.null(skip_re) && grepl(skip_re, n)) {
+            writeLines(paste0("# skip: RTMB and R match: ", n))
+            next
+        }
         unittest::ok(unittest::ut_cmp_equal(
             dearray(rtmb_report[[n]]),
             dearray(attr(r_result, n)),

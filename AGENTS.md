@@ -88,6 +88,12 @@ message.
     `NB:` comment.
   * TMB needs at least one parameter with `optimise = TRUE`. In tests with no likelihood, add
     `gadget3:::g3l_test_dummy_likelihood()` to the actions.
+  * It also compares R with the same actions under RTMB (`g3_to_rtmb()`), via
+    `gadget3:::ut_rtmb_r_compare()`, when `G3_TEST_TMB` >= its `rtmb_test_level` argument
+    (default 3), whether or not the TMB comparison runs. Pass `rtmb_test_level = 1` where the code
+    under test has its own RTMB version (`g3_native(rtmb = ...)`), so `G3_TEST_TMB=1` checks it.
+    Call `ut_rtmb_r_compare()` directly for RTMB-specific tests, e.g. with `points` to check the
+    tape follows branches as parameters change.
 * Expected values are hand calculations in R, not values copied from the model's output. When a
   fix changes results, update the hand calculation to match the new semantics.
 * `make` targets:
@@ -95,6 +101,7 @@ message.
   * `make test G3_TEST_TMB=1`: unit tests, also comparing against TMB
   * `make inttest`: integration tests (including gadget2 comparisons), then vignettes with TMB
   * `make test inttest vignettes G3_TEST_TMB=2`: the full run, needed before a series is done
+  * `make test G3_TEST_TMB=3`: unit tests, also comparing against TMB and RTMB
   * A failure shows as `not ok` in the output, and a passing file ends `# Looks like you passed`.
 
 ## Baselines
