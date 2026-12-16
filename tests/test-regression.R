@@ -35,7 +35,7 @@ ok(ut_cmp_equal(r$regression_linear_out[["nll"]], sum((
     r$regression_linear_out[["slope"]] * linear_N - linear_I)**2),
     end = NULL), "regression_linear_out$nll: Consistent with intercept & slope")
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, rtmb_test_level = 1)
 
 ok_group("Fixed intercept estimated slope") ####################
 attr(model_fn, 'parameter_template') |>
@@ -62,7 +62,7 @@ ok(ut_cmp_equal(r$regression_linear_out[["nll"]], sum((
     r$regression_linear_out[["slope"]] * linear_N - linear_I)**2),
     end = NULL), "regression_linear_out$nll: Consistent with intercept & slope")
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, rtmb_test_level = 1)
 
 ok_group("Estimated intercept fixed slope") ####################
 attr(model_fn, 'parameter_template') |>
@@ -89,4 +89,4 @@ ok(ut_cmp_equal(r$regression_linear_out[["nll"]], sum((
     r$regression_linear_out[["slope"]] * linear_N - linear_I)**2),
     end = NULL), "regression_linear_out$nll: Consistent with intercept & slope")
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, rtmb_test_level = 1)
