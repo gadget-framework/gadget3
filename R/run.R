@@ -71,6 +71,37 @@ g3_collate <- function(action_list) {
     return(actions)
 }
 
+# A data.frame parameter template row for g3_param() call (x). (find_arg)
+# fetches an argument from (x)
+param_template_row <- function (x, name, find_arg, sub_param_idx = NULL) {
+    # Extract named args from g3_param() call
+    value <- find_arg('value', 0, sub_param_idx = sub_param_idx)
+    random <- find_arg('random', FALSE)
+    lower <- as.numeric(find_arg('lower', NA, sub_param_idx = sub_param_idx))
+    upper <- as.numeric(find_arg('upper', NA, sub_param_idx = sub_param_idx))
+    optimise <- find_arg('optimise', is.finite(lower) && is.finite(upper) && isFALSE(random))
+    parscale <- as.numeric(find_arg('parscale', NA, sub_param_idx = sub_param_idx))
+    type <- as.character(find_arg('type', character(0)))
+    source <- as.character(find_arg('source', as.character(NA)))
+
+    if (x[[1]] == "g3_param_array") type <- c(type, "ARRAY")
+    if (x[[1]] == "g3_param_vector") type <- c(type, "VECTOR")
+
+    data.frame(
+        switch = name,  # NB: This should be pre-C++ mangling
+        type = paste(type, collapse = ":"),
+        # NB: Has to be a list column because values might be vectors
+        value = I(structure(list(value), names = name)),
+        optimise = optimise,
+        random = random,
+        lower = lower,
+        upper = upper,
+        parscale = parscale,
+        source = source,
+        row.names = name,
+        stringsAsFactors = FALSE)
+}
+
 scope_to_parameter_template <- function (scope, return_type) {
     parts <- lapply(scope, function (val) attr(val, 'param_template'))
     names(parts) <- NULL

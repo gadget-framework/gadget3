@@ -778,36 +778,6 @@ g3_to_tmb <- function(actions, trace = FALSE, strict = FALSE) {
             }
             if ('optimize' %in% names(x)) stop("g3_param() optimise parameter should be spelt with an s")
 
-            df_template <- function (name, dims = c(1), sub_param_idx = NULL) {
-                # Extract named args from g3_param() call
-                value <- find_arg('value', 0, sub_param_idx = sub_param_idx)
-                random <- find_arg('random', FALSE)
-                lower <- as.numeric(find_arg('lower', NA, sub_param_idx = sub_param_idx))
-                upper <- as.numeric(find_arg('upper', NA, sub_param_idx = sub_param_idx))
-                optimise <- find_arg('optimise', is.finite(lower) && is.finite(upper) && isFALSE(random))
-                parscale <- as.numeric(find_arg('parscale', NA, sub_param_idx = sub_param_idx))
-                type <- as.character(find_arg('type', character(0)))
-                source <- as.character(find_arg('source', as.character(NA)))
-
-                if (x[[1]] == "g3_param_array") type <- c(type, "ARRAY")
-                if (x[[1]] == "g3_param_vector") type <- c(type, "VECTOR")
-
-                data.frame(
-                    switch = name,  # NB: This should be pre-C++ mangling
-                    type = paste(type, collapse = ":"),
-                    value = I(structure(
-                        # NB: Has to be a list column because values might be vectors
-                        list(if (identical(dims, c(1))) value else array(value, dim = dims)),
-                        names = name)),
-                    optimise = if (dims[[1]] > 0) optimise else logical(0),
-                    random = if (dims[[1]] > 0) random else logical(0),
-                    lower = if (dims[[1]] > 0) lower else numeric(0),
-                    upper = if (dims[[1]] > 0) upper else numeric(0),
-                    parscale = if (dims[[1]] > 0) parscale else numeric(0),
-                    source = if (dims[[1]] > 0) source else as.character(NA),
-                    row.names = name,
-                    stringsAsFactors = FALSE)
-            }
             if (length(x) < 2 || !is.character(x[[2]])) stop("You must supply a name for the g3_param in ", deparse(x))
             param_name <- x[[2]]
             if (x[[1]] == 'g3_param_table') {
@@ -829,7 +799,7 @@ g3_to_tmb <- function(actions, trace = FALSE, strict = FALSE) {
 
                     scope[[cpp_escape_varname(sub_param_name)]] <<- structure(
                         sprintf('PARAMETER(%s);', cpp_escape_varname(sub_param_name)),
-                        param_template = df_template(sub_param_name, sub_param_idx = i))
+                        param_template = param_template_row(x, sub_param_name, find_arg, sub_param_idx = i))
                     paste0("{std::make_tuple(", sub_param_tuple ,"), &", cpp_escape_varname(sub_param_name), "}")
                 }, character(1))
 
@@ -874,7 +844,7 @@ g3_to_tmb <- function(actions, trace = FALSE, strict = FALSE) {
                     if (x[[1]] == 'g3_param_array') '_ARRAY'
                     else if (x[[1]] == 'g3_param_vector') '_VECTOR'
                     else '',
-                    cpp_escape_varname(param_name)), param_template = df_template(x[[2]]))
+                    cpp_escape_varname(param_name)), param_template = param_template_row(x, x[[2]], find_arg))
             }
             # NB: Tell assignment if we're scalar, so it can use setConstant()
             return(call("g3_cpp_asis", cpp_escape_varname(param_name), scalar = (x[[1]] == 'g3_param')))
