@@ -68,12 +68,12 @@ g3_env$REPORT <- g3_native(r = function(var) {
     var_name <- as.character(sys.call()[[2]])
     # Strip attributes from nll, so we don't make recursive structure
     attr(nll, var_name) <<- if (var_name == 'nll') as.vector(var) else var
-}, cpp = quote(REPORT))
+}, cpp = quote(REPORT), rtmb = quote(REPORT))
 
 # Placeholder definition for ADREPORT in R
 g3_env$ADREPORT <- g3_native(r = function(...) {
     # NB: No ADREPORT functionality available in R
-}, cpp = quote(ADREPORT))
+}, cpp = quote(ADREPORT), rtmb = quote(ADREPORT))
 
 # Rprintf equivalent for R
 g3_env$Rprintf <- g3_native(r = function(...) {

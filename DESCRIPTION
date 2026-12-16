@@ -30,6 +30,7 @@ Suggests:
     knitr,
     magrittr (>= 1.5),
     rmarkdown,
+    RTMB (>= 3.0),
     unittest (>= 1.4)
 VignetteBuilder: knitr
 License: GPL-2

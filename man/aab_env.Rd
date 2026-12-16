@@ -37,7 +37,10 @@
   Due to TMB limitations these should be used when you have a vector not scalar input.
 }
 
-\section{ADREPORT}{TMB's \code{ADREPORT} function. See \link[TMB:sdreport]{sdreport} documentation}
+\section{ADREPORT}{
+  TMB's \code{ADREPORT} function. See \link[TMB:sdreport]{sdreport} documentation.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::ADREPORT}. Does nothing in \code{\link{g3_to_r}} models.
+}
 
 \section{as_integer}{C++ compatible equivalent to \code{\link{as.integer}}}
 
@@ -104,6 +107,8 @@
 
 \section{REPORT}{
   TMB's \code{REPORT} function.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::REPORT}.
+  In \code{\link{g3_to_r}} models, adds the variable as an attribute of \var{nll}.
 }
 
 \section{REprintf}{

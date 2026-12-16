@@ -9,7 +9,7 @@
 }
 
 \usage{
-g3_native(r, cpp, depends = c())
+g3_native(r, cpp, depends = c(), rtmb = NULL)
 g3_global_formula(f = quote(noop), init_val = NULL)
 }
 
@@ -29,6 +29,13 @@ g3_global_formula(f = quote(noop), init_val = NULL)
     A \link{list} of string names of dependent functions.
     The content of this and the initial \code{[]} for any Lambda function should match.
   }
+  \item{rtmb}{
+    An optional R \link{function} to use in place of \var{r} in \code{\link{g3_to_rtmb}} models,
+    for when \var{r} doesn't work with RTMB's AD types.
+    Or the name of a function as a \link{symbol}, found in RTMB's exported functions or base R,
+    e.g. \code{quote(REPORT)} for \code{RTMB::REPORT}.
+    If \code{NULL}, \var{r} is used.
+  }
   \item{f}{
     An optional \link{formula} to modify the content of a globablly-defined variable
   }
@@ -43,7 +50,7 @@ g3_global_formula(f = quote(noop), init_val = NULL)
 
 \value{
   \subsection{g3_native}{
-    Returns a function that can be used in formulas for both R and TMB-based models.
+    Returns a function that can be used in formulas for R, RTMB and TMB-based models.
   }
 
   \subsection{g3_global_formula}{

@@ -167,6 +167,11 @@ export(g3_to_r)
 S3method(edit, g3_r)
 S3method(print, g3_r)
 
+# R/run_rtmb.R
+export(g3_to_rtmb)
+S3method(edit, g3_rtmb)
+S3method(print, g3_rtmb)
+
 # R/run_tmb.R
 export(g3_to_tmb)
 export(g3_tmb_adfun)
