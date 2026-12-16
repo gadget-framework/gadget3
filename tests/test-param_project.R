@@ -179,6 +179,12 @@ for (r in rs) {
     ok(sd(tail(r$proj_dnorm_Mdn__var, -5*2)) > 0, "sd(r$proj_dnorm_Mdn__var): sd greater than 0 (values not equal)")
 }
 
+# NB: Estimate the projection parameters, so under RTMB the projections' mean & stddev are AD values
+gadget3:::ut_rtmb_r_compare(model_fn, params.in, optimise = c(
+    "Mdn.proj.dnorm.mean", "Mdn.proj.dnorm.stddev",
+    "Mrw.proj.rwalk.mean", "Mrw.proj.rwalk.stddev",
+    "stst.Mdln.proj.dlnorm.mean", "stst.Mdln.proj.dlnorm.stddev" ))
+
 ok_group("project_years=40, scale / offset") ###################################
 
 attr(model_cpp, 'parameter_template') |>
