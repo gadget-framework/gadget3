@@ -147,6 +147,13 @@ g3_env$ratio_add_pop <- g3_native(r = function(orig_vec, orig_amount, new_vec, n
     empty <- which(total == 0)
     if (length(empty) > 0) out[empty] <- rep_len(orig_vec, length(out))[empty]
     out
+}, rtmb = function(orig_vec, orig_amount, new_vec, new_amount) {
+    total <- orig_amount + new_amount
+    out <- (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total)
+    # NB: Which cells are empty depends on parameters, so select with the
+    #     comparison on the tape (0/1). This relies on TapeConfig(comparison = "tape")
+    empty <- total == 0
+    empty * rep_len(orig_vec, length(out)) + (1 - empty) * out
 }, cpp = '
 template<typename T, TYPE_IS_SCALAR(T)>
 T __fn__(T orig_vec, T orig_amount, T new_vec, T new_amount) {

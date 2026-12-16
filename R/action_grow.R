@@ -342,7 +342,31 @@ g3a_grow_apply <- g3_native(r = function (growth.matrix, wgt.matrix, input_num, 
     // NB: TMB evaluates both branches, so the division above still needs avoid_zero()
     for (int i = 0; i < total_lgs; i++) combined(i, 1) = CppAD::CondExpEq(combined(i, 0), (Type)0.0, input_wgt(i), combined(i, 1));
     return combined;
-}', depends = c("avoid_zero"))
+}', depends = c("avoid_zero"), rtmb = function (growth.matrix, wgt.matrix, input_num, input_wgt) {
+    na <- dim(growth.matrix)[[1]]  # Number of length groups
+
+    dim(input_num) <- NULL
+    dim(input_wgt) <- NULL
+
+    # Apply matrices to stock
+    growth.matrix <- growth.matrix * input_num
+    wgt.matrix <- growth.matrix * (wgt.matrix + input_wgt)
+
+    # Sum together all length group brackets for both length & weight
+    # NB: As matrix products, since RTMB's colSums() is apply(), which calls
+    #     sum() for each column. This was a third of taping time
+    ones <- rep(1, na)
+    growth.matrix.sum <- as.vector(ones %*% growth.matrix)
+    wgt.out <- as.vector(ones %*% wgt.matrix) / avoid_zero(growth.matrix.sum)
+    # Length groups nothing grew into keep their previous mean weight, rather than becoming 0
+    # NB: Which are empty depends on parameters, so select with the comparison
+    #     on the tape (0/1). This relies on TapeConfig(comparison = "tape")
+    empty <- growth.matrix.sum == 0
+    wgt.out <- empty * input_wgt + (1 - empty) * wgt.out
+    return(array(c(
+        growth.matrix.sum,
+        wgt.out ), dim = c(na, 2)))
+})
 
 # Combined growth / maturity step for a stock
 # - impl_f: formulae for growth implmentation, e.g. g3a_grow_impl_bbinom()
