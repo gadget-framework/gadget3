@@ -77,6 +77,7 @@
 
 \section{logspace_add}{
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
+  In \code{\link{g3_to_rtmb}} models, RTMB's \code{logspace_add}.
 }
 
 \section{normalize_vec}{

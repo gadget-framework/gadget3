@@ -163,4 +163,4 @@ for (n in ls(expecteds)) {
         tolerance = tol ), n)
 }
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, rtmb_test_level = 1)

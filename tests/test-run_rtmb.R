@@ -173,6 +173,23 @@ ok_group("g3_tmb_adfun(g3_to_rtmb()): Estimated, logarithmic & fixed parameters"
     ok(ut_cmp_equal(unlist(p[c('x', 'y', 'w')]), c(x = 2, y = exp(1), w = 3), tolerance = 1e-6), "g3_tmb_relist() of fit gives the optimum, on the natural scale")
 })
 
+ok_group("g3_tmb_adfun(g3_to_rtmb()): Parameter bounds reach g3l_bounds_penalty()", {
+    actions <- list(
+        g3a_time(2000, 2001),
+        g3_formula(
+            nll <- nll + (g3_param('x', value = 50, lower = 20, upper = 80, optimise = TRUE) - 50)^2,
+            nll = 0.0 ))
+    full_actions <- c(actions, list(g3l_bounds_penalty(actions)))
+    model_fn <- g3_to_r(full_actions)
+    params <- attr(g3_to_rtmb(full_actions), 'parameter_template')
+
+    # NB: Taped inside the bounds, then outside them
+    obj <- gadget3:::ut_rtmb_r_compare(model_fn, params, points = list(
+        list(x = 81),
+        list(x = 19) ))
+    ok(obj$fn(81) > 1e6, "Outside upper bound, nll includes the penalty")
+})
+
 ok_group("g3_tmb_adfun(g3_to_rtmb()): Random effects", {
     actions <- list(g3_formula(
         {
@@ -186,6 +203,34 @@ ok_group("g3_tmb_adfun(g3_to_rtmb()): Random effects", {
     ok(ut_cmp_equal(length(obj$env$random), 1L), "re is a random effect")
     # Integrating out re, 2 ~ N(mu, sqrt(2)), so the Laplace approximation is exact
     ok(ut_cmp_equal(as.vector(obj$fn(1)), -dnorm(2, 1, sqrt(2), log = TRUE), tolerance = 1e-6), "nll is the marginal likelihood")
+})
+
+ok_group("logspace_add / dif_pmax: AD values, so no pmax() / pmin()", {
+    actions <- list(g3_formula(
+        {
+            v <- g3_param_vector('v', value = c(-2, 0.5, 3), optimise = TRUE)
+            m <- array(c(v, v * 2), dim = c(3, 2))
+            out_avz <- avoid_zero(v)
+            out_pmax <- dif_pmax(m, g3_param('lim', value = 1, optimise = TRUE), 1e3)
+            out_pmin <- dif_pmin(v, c(0, 1, 2), 1e3)
+            out_pminmax <- dif_pminmax(v, -1, 1, 1e3)
+            out_lsa <- logspace_add(v, g3_param('lim', value = 1, optimise = TRUE))
+            REPORT(out_avz)
+            REPORT(out_pmax)
+            REPORT(out_pmin)
+            REPORT(out_pminmax)
+            REPORT(out_lsa)
+            nll <- nll + sum(out_avz) + sum(out_pmax) + sum(out_pmin) + sum(out_pminmax) + sum(out_lsa)
+            return(nll)
+        },
+        nll = 0.0, v = c(0, 0, 0), m = array(0, dim = c(3, 2)),
+        out_avz = 0.0, out_pmax = array(0, dim = c(3, 2)), out_pmin = 0.0, out_pminmax = 0.0, out_lsa = 0.0 ))
+    model_fn <- g3_to_r(actions)
+    params <- attr(g3_to_rtmb(actions), 'parameter_template')
+    ok(ut_cmp_identical(get("logspace_add", envir = environment(g3_to_rtmb(actions))), RTMB::logspace_add), "logspace_add is RTMB::logspace_add")
+    gadget3:::ut_rtmb_r_compare(model_fn, params, points = list(
+        list(v = c(4, -3, 0.1), lim = -2),
+        list(v = c(1, 1, 1), lim = 1) ))
 })
 
 ok_group("g3_tmb_adfun(g3_to_rtmb()): Errors", {

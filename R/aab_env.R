@@ -16,10 +16,13 @@ g3_env$lgamma_vec <- g3_native(r = quote(lgamma), cpp = '
 ')
 
 # Add R definition for TMB-native logspace_add
+# NB: pmax() / pmin() compare their arguments, which RTMB won't do for AD
+#     values, so use RTMB's logspace_add (an atomic, as TMB's is)
 g3_env$logspace_add <- g3_native(r = function(a,b) {
     # https://github.com/kaskr/adcomp/issues/7#issuecomment-642559660
     pmax(a, b) + log1p(exp(pmin(a,b) - pmax(a, b)))
-}, cpp = list(quote(logspace_add), "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
+}, cpp = list(quote(logspace_add), "Type", "Type"),  # TMB-native, but arguments have to be cast to Type
+rtmb = quote(logspace_add))
 
 # NB: We have to have avoid_zero in our namespace so CMD check doesn't complain about it's use
 #     in surveyindices_linreg(). Maybe g3_env should just go away and use the package
