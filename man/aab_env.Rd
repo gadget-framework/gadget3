@@ -75,6 +75,12 @@
 
 \section{lgamma_vec}{Vector equivalent of \code{\link{lgamma}}}
 
+\section{is.nan / is.finite}{
+  \code{\link{is.nan}} and \code{\link{is.finite}}.
+  In \code{\link{g3_to_rtmb}} models, the answer for AD values is decided when the model is taped,
+  as it is with TMB.
+}
+
 \section{logspace_add}{
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
   In \code{\link{g3_to_rtmb}} models, RTMB's \code{logspace_add}.

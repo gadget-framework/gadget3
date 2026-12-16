@@ -15,6 +15,24 @@ g3_env$lgamma_vec <- g3_native(r = quote(lgamma), cpp = '
    }
 ')
 
+# is.nan() / is.finite(), which models use to find e.g. values to project, or
+# time steps a model didn't reach. g3_to_tmb() translates them itself, so
+# cpp is just their name.
+# NB: RTMB only allows is.nan() / is.finite() of AD values with comparisons
+#     "allow"ed. As in C++ (asDouble()), the answer is decided when taping
+g3_env$is.nan <- g3_native(r = quote(is.nan), cpp = quote(is.nan), rtmb = function (x) {
+    tapeconfig <- RTMB::TapeConfig()
+    RTMB::TapeConfig(comparison = "allow")
+    on.exit(RTMB::TapeConfig(tapeconfig))
+    base::is.nan(x)
+})
+g3_env$is.finite <- g3_native(r = quote(is.finite), cpp = quote(is.finite), rtmb = function (x) {
+    tapeconfig <- RTMB::TapeConfig()
+    RTMB::TapeConfig(comparison = "allow")
+    on.exit(RTMB::TapeConfig(tapeconfig))
+    base::is.finite(x)
+})
+
 # Add R definition for TMB-native logspace_add
 # NB: pmax() / pmin() compare their arguments, which RTMB won't do for AD
 #     values, so use RTMB's logspace_add (an atomic, as TMB's is)
