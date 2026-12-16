@@ -230,20 +230,21 @@ g3a_grow_impl_bbinom <- function (
 
 g3a_grow_matrix_len <- g3_native(r = function (delta_l) {
     na <- dim(delta_l)[[1]]  # Number of length groups
-    n <- dim(delta_l)[[2]] - 1  # Number of lengthgroup deltas
+    n1 <- dim(delta_l)[[2]]  # Number of lengthgroup deltas, including 0
     # See stockmemberfunctions.cc:121, grow.cc:25
 
-    growth.matrix <- array(0,c(na,na))
-    for(lg in 1:na){
-      if(lg == na) { # Maximum length group can't grow any more
-        growth.matrix[na,na] <- sum(delta_l[lg,])
-      } else if(lg + n > na){
-        growth.matrix[lg,lg:(na-1)] <- delta_l[lg,1:(na - lg )]
-        growth.matrix[lg,na] <- sum(delta_l[lg,(na - lg + 1):(n + 1)])
-      } else {
-        growth.matrix[lg,lg:(n + lg)] <- delta_l[lg,]
-      }
-    }
+    # The length group each element of delta_l starts in, and the one it grows into
+    # NB: Built in a few whole-matrix operations rather than a loop over length groups,
+    #     as each R call is a call into RTMB when taping
+    lg <- rep(seq_len(na), times = n1)
+    target <- lg + rep(seq_len(n1) - 1L, each = na)
+
+    growth.matrix <- array(0, c(na, na))
+    # Growth that stays below the maximum length group
+    below_max <- target < na
+    growth.matrix[cbind(lg[below_max], target[below_max])] <- delta_l[below_max]
+    # The maximum length group can't grow any more, so anything reaching it is summed there
+    growth.matrix[, na] <- (delta_l * !below_max) %*% rep(1, n1)
     return(growth.matrix)
 }, cpp = '[](array<Type> delta_l_ar) -> matrix<Type> {
     // Convert delta_l / delta_w to matrices to get 2 proper dimensions, most of this is row-based.
