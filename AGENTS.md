@@ -13,9 +13,11 @@
 
 ## Commits and history
 
-* Subject is `<area>: <Summary>`, where area is usually the R file's basename without `.R`
-  (`aab_env`, `action_spawn`, `likelihood_distribution`), `DESCRIPTION`, `tests/...`, `inttest/...`,
-  or several joined with ` / `. Use a broader area (e.g. `likelihood`) when a change spans files.
+* Subject is `<area>: <Summary>`, with a single area: where the crux of the change is. That's
+  usually the R file's basename without `.R` (`aab_env`, `action_spawn`, `likelihood_distribution`),
+  `DESCRIPTION`, `tests/...` or `inttest/...`. Don't join several areas with ` / `: the tests, docs
+  and callers that support the change don't need naming. Use a broader area (e.g. `likelihood`)
+  when no one file is at the crux.
 * The body explains *why*, wrapped at ~72 columns, with concrete examples (e.g. "with weights in kg,
   predicted numbers of 1.5cm fish are 20x too low"). When a change revisits or reverses earlier
   work, name the earlier commit by its short hash.
