@@ -121,13 +121,14 @@ g3_to_r <- function(
             if (inherits(all_defns[[var_name]], 'g3_native')
                     && !(var_name %in% names(scope))) {
                 var_defns(attr(all_defns[[var_name]], 'g3_native_depends'), env)
-                if (is.function(all_defns[[var_name]])) {
-                    fn_defn <- all_defns[[var_name]]
+                native_defn <- all_defns[[var_name]]
+                if (is.function(native_defn)) {
+                    fn_defn <- native_defn
                     environment(fn_defn) <- env  # TODO: This should be the output function scope, not env.
                     scope[[var_name]] <<- call("<-", as.symbol(var_name), fn_defn)
-                } else if (is.character(all_defns[[var_name]]) && all_defns[[var_name]] != var_name) {
-                    # R function, not part of baseenv
-                    scope[[var_name]] <<- call("<-", as.symbol(var_name), as.symbol(all_defns[[var_name]]))
+                } else if (!identical(g3_native_name(native_defn), as.symbol(var_name))) {
+                    # Name of a function with a different name, e.g. lgamma_vec <- lgamma
+                    scope[[var_name]] <<- call("<-", as.symbol(var_name), g3_native_name(native_defn))
                 }
                 next
             }

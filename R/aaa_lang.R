@@ -1,19 +1,38 @@
 # Define a function with separate equivalent R and C++ implementations
-# - r: R function object, or name of base function
-# - cpp: C++ lambda function, as a string vector or list('Type', 'Type', NULL) to add casts to native fn or NULL if natively supported
+# - r: Either:
+#   - An R function object
+#   - The name of an R function as a symbol, e.g. quote(dpois), or a namespaced call, e.g. quote(base::sqrt)
+#   - The name of an R function as a string, e.g. "dpois"
+# - cpp: Either:
+#   - A C++ lambda function, as a string vector
+#   - A C++ function template definition calling the function __fn__, as a string vector
+#   - The name of a native function as a symbol, e.g. quote(REPORT)
+#   - A list of the name of a native function as a symbol, then a cast for each argument (NULL for none),
+#     e.g. list(quote(dpois), 'Type', 'Type', 'int')
+#   - NULL, for a native function of the same name
 # - depends: List of other things in the environment this depends on, e.g. extra functions
 g3_native <- function(r, cpp, depends = c()) {
-    # NB: We get away with using "as.numeric" for native functions with native
+    # NB: We get away with using quote(as.numeric) for native functions with native
     #     evaluation since R will be looking for a function, not value.
     #     Ideally we'd be using a reference to base::as.numeric, but that's causing
     #     unfathomable problems in to_tmb land.
-    out <- r
+    # NB: A symbol can't have attributes, so wrap it in an expression (see g3_native_name())
+    out <- if (is.name(r) || is.call(r)) as.expression(r) else r
     for (fn_name in depends) environment(out)[[fn_name]] <- g3_env[[fn_name]]  # Link dependencies for g3_eval
     attr(out, "g3_native_cpp") <- cpp
     # Turn depends vector into something that calls each item, to work with var_defns
     attr(out, "g3_native_depends") <- as.call(c(as.symbol("{"), lapply(depends, as.symbol)))  # }
     class(out) <- c("g3_native", class(out))
     return(out)
+}
+
+# The R function a g3_native() names, as a symbol or call (e.g. quote(RTMB::REPORT)), or NULL
+# if it's a function object
+g3_native_name <- function (x) {
+    if (is.expression(x)) x <- x[[1]]
+    if (is.character(x) && length(x) == 1) return(as.symbol(x))
+    if (is.name(x) || is.call(x)) return(x)
+    return(NULL)
 }
 
 # A global formula is one that has an interative formula and an initial value

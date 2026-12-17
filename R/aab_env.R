@@ -3,13 +3,13 @@
 g3_env <- new.env(parent = baseenv())
 
 # dpois() has to have matching Type arguments, double won't be implicitly cast
-g3_env$dpois <- g3_native(r = "dpois", cpp = list("dpois", "Type", "Type", "int"))
+g3_env$dpois <- g3_native(r = quote(dpois), cpp = list(quote(dpois), "Type", "Type", "int"))
 
 # Redefine lgamma for vectors with stricter types
 # NB: VECTORIZE1_t-ed lgamma needs a single vector to work (i.e. not
 #     an expression). Eigen evaluates lazily, and any expression needs
 #     to be evaluated before we decide what type the lgamma function is.
-g3_env$lgamma_vec <- g3_native(r = "lgamma", cpp = '
+g3_env$lgamma_vec <- g3_native(r = quote(lgamma), cpp = '
    [](vector<Type> vec) -> vector<Type> {
        return lgamma(vec);
    }
@@ -19,7 +19,7 @@ g3_env$lgamma_vec <- g3_native(r = "lgamma", cpp = '
 g3_env$logspace_add <- g3_native(r = function(a,b) {
     # https://github.com/kaskr/adcomp/issues/7#issuecomment-642559660
     pmax(a, b) + log1p(exp(pmin(a,b) - pmax(a, b)))
-}, cpp = list("logspace_add", "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
+}, cpp = list(quote(logspace_add), "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
 
 # NB: We have to have avoid_zero in our namespace so CMD check doesn't complain about it's use
 #     in surveyindices_linreg(). Maybe g3_env should just go away and use the package
@@ -68,23 +68,23 @@ g3_env$REPORT <- g3_native(r = function(var) {
     var_name <- as.character(sys.call()[[2]])
     # Strip attributes from nll, so we don't make recursive structure
     attr(nll, var_name) <<- if (var_name == 'nll') as.vector(var) else var
-}, cpp = NULL)
+}, cpp = quote(REPORT))
 
 # Placeholder definition for ADREPORT in R
 g3_env$ADREPORT <- g3_native(r = function(...) {
     # NB: No ADREPORT functionality available in R
-}, cpp = NULL)
+}, cpp = quote(ADREPORT))
 
 # Rprintf equivalent for R
 g3_env$Rprintf <- g3_native(r = function(...) {
     cat(sprintf(...))
-}, cpp = NULL)
+}, cpp = quote(Rprintf))
 
 
 # REprintf equivalent for R
 g3_env$REprintf <- g3_native(r = function(...) {
     cat(sprintf(...))
-}, cpp = NULL)
+}, cpp = quote(REprintf))
 
 # "Rcpp::warning" should be in scope, but on 2024-04-17 r86441 / gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0 :-
 # error: there are no arguments to ‘warning’ that depend on a template parameter, so a declaration of ‘warning’ must be available [-fpermissive]
@@ -111,9 +111,9 @@ g3_env$assert_msg <- g3_native(r = function(expr, message) {
 
 
 # Use TMB's "asDouble" as an equivalent for as.numeric
-g3_env$as.numeric <- g3_native(r = "as.numeric", cpp = list("asDouble", NULL))
+g3_env$as.numeric <- g3_native(r = quote(as.numeric), cpp = list(quote(asDouble), NULL))
 # NB: It's as*_*integer, since as.integer won't be valid C++
-g3_env$as_integer <- g3_native(r = "as.integer", cpp = '[](Type v) -> int {
+g3_env$as_integer <- g3_native(r = quote(as.integer), cpp = '[](Type v) -> int {
     return std::floor(asDouble(v));
 }')
 
@@ -207,7 +207,7 @@ g3_env$nonconform_div_avz <- g3_native(r = function (base_ar, extra_ar) {
 }')
 
 # Marker to point out we want this value to be cast vector<Type> in TMB, in R ignore
-g3_env$g3_cast_vector <- g3_native(r = function (x) x, cpp = NULL)
+g3_env$g3_cast_vector <- g3_native(r = function (x) x, cpp = quote(g3_cast_vector))  # NB: g3_to_tmb() translates this itself
 
 # Convert c(a = 1, b = 3, ...) to a factor with appropriate labels/levels.
 # For internal use by g3_parameterized(by_area = TRUE)

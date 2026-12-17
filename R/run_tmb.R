@@ -671,12 +671,19 @@ cpp_code <- function(in_call, in_envir, indent = "\n    ", statement = FALSE, ex
 
     env_defn <- mget(call_name, envir = in_envir, inherits = TRUE, ifnotfound = list(NA))[[1]]
     if (inherits(env_defn, 'g3_native')) {
+        # cpp is the name of a native function, use that
+        if (is.name(attr(env_defn, 'g3_native_cpp')) || is.call(attr(env_defn, 'g3_native_cpp'))) {
+            call_name <- deparse1(attr(env_defn, 'g3_native_cpp'))
+        }
         if (is.list(attr(env_defn, 'g3_native_cpp'))) {
             # cpp is a list, so cast all arguments
             if (length(call_args) != length(attr(env_defn, 'g3_native_cpp')) - 1) {
                 stop("Expected arguments ", paste(attr(env_defn, 'g3_native_cpp'), collapse = ", "), " in call ", deparse(in_call))
             }
-            return(paste0(attr(env_defn, 'g3_native_cpp')[[1]], "(", paste(vapply(seq_along(call_args), function (i) {
+            # The native function's name, a symbol (or string)
+            native_fn <- attr(env_defn, 'g3_native_cpp')[[1]]
+            if (!is.character(native_fn)) native_fn <- deparse1(native_fn)
+            return(paste0(native_fn, "(", paste(vapply(seq_along(call_args), function (i) {
                 if (is.null(attr(env_defn, 'g3_native_cpp')[[i + 1]])) {
                     # No casting here
                     cpp_code(call_args[[i]], in_envir, next_indent)

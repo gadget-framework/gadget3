@@ -15,12 +15,15 @@ g3_global_formula(f = quote(noop), init_val = NULL)
 
 \arguments{
   \item{r}{
-    An R \link{function} to decorate with a 'C++' equivalent
+    An R \link{function} to decorate with a 'C++' equivalent,
+    or the name of one as a \link{symbol}, e.g. \code{quote(dpois)}
   }
   \item{cpp}{Either: \enumerate{
+    \item{The name of an equivalent native 'C++' function as a \link{symbol}, e.g. \code{quote(REPORT)}}
     \item{A character string containing the 'C++' equivalent as a Lambda function}
     \item{A character string containing 'C++' function template definition, calling the function \code{ __fn__}}
-    \item{A \link{list} of type-casts to use when calling an equivalently named native function}
+    \item{A \link{list} of the name of a native 'C++' function as a \link{symbol}, then type-casts for each argument, e.g. \code{list(quote(dpois), "Type", "Type", "int")}}
+    \item{\code{NULL}, for an equivalently named native function, as giving its name}
   }}
   \item{depends}{
     A \link{list} of string names of dependent functions.
