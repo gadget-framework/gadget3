@@ -1052,7 +1052,7 @@ Type objective_function<Type>::operator() () {
     class(out) <- c("g3_cpp", class(out))
 
     attr(out, 'actions') <- actions
-    attr(out, 'parameter_template') <- scope_to_parameter_template(scope, 'data.frame')
+    attr(out, 'parameter_template') <- scope_to_parameter_template(scope)
     attr(out, 'model_data') <- update_data_bounds(model_data, attr(out, 'parameter_template'))
     attr(out, 'report_renames') <- scope_to_cppnamemap(scope)
     attr(out, 'report_names') <- Filter(Negate(is.null), lapply(scope, function (x) attr(x, 'report_names')))

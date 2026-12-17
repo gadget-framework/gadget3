@@ -102,10 +102,17 @@ param_template_row <- function (x, name, find_arg, sub_param_idx = NULL) {
         stringsAsFactors = FALSE)
 }
 
-scope_to_parameter_template <- function (scope, return_type) {
+# Convert a data.frame parameter template to the list form, i.e. list(name = value, ...)
+parameter_template_to_list <- function (tmpl) {
+    if (is.null(tmpl)) return(NULL)
+    structure(unclass(tmpl$value), names = tmpl$switch)
+}
+
+# Combine the parameter template rows in (scope) into a data.frame
+scope_to_parameter_template <- function (scope) {
     parts <- lapply(scope, function (val) attr(val, 'param_template'))
     names(parts) <- NULL
-    if (return_type == 'data.frame') do.call(rbind, parts) else do.call(c, c(list(), parts))
+    do.call(rbind, parts)
 }
 
 # Return map of all names in scope that would get escaped
