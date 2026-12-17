@@ -1203,6 +1203,7 @@ Type objective_function<Type>::operator() () {
             // Move any unclaimed stock back to fish_imm;
             fish_imm__num += fish_imm__transitioning_remainder;
         }
+        fish_imm__renewalnum.setZero();
         {
             auto factor = (map_extras::at_def(pt__fish_imm__rec, std::make_tuple(cur_year), (Type)(fish_imm__rec__proj))*fish_imm__rec__scalar);
 

@@ -497,6 +497,7 @@ structure(function (param = parameter_template)
                 fish__growth_lastcalc <- floor(cur_step_size * 12L)
             }
         }
+        fish__renewalnum[] <- 0
         {
             factor <- (nvl(pt.fish.rec[[paste(cur_year, sep = ".")]], param[["fish.rec.proj"]]) * param[["fish.rec.scalar"]])
             {

@@ -663,6 +663,7 @@ Type objective_function<Type>::operator() () {
                 fish__growth_lastcalc = std::floor(cur_step_size*12);
             }
         }
+        fish__renewalnum.setZero();
         {
             auto factor = (map_extras::at_def(pt__fish__rec, std::make_tuple(cur_year), (Type)(fish__rec__proj))*fish__rec__scalar);
 

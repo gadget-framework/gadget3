@@ -762,6 +762,7 @@ Type objective_function<Type>::operator() () {
                 ling_imm__num += ling_imm__transitioning_remainder;
             }
         }
+        ling_imm__renewalnum.setZero();
         {
             auto factor = (ling__rec__scalar*map_extras::at_throw(pt__ling__rec, std::make_tuple(cur_year), "ling.rec"));
 

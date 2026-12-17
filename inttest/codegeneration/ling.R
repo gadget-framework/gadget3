@@ -614,6 +614,7 @@ structure(function (param = parameter_template)
             if (cur_step_final) 
                 ling_imm__num[] <- ling_imm__num[] + ling_imm__transitioning_remainder[]
         }
+        ling_imm__renewalnum[] <- 0
         {
             factor <- (param[["ling.rec.scalar"]] * nvl(pt.ling.rec[[paste(cur_year, sep = ".")]], {
                 warning("No value found in g3_param_table ling.rec, ifmissing not specified")
