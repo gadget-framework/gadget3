@@ -44,14 +44,6 @@ g3_to_r <- function(
                 if (!is.null(sub_param_idx) && length(out) > 1) out <- out[[sub_param_idx]]
                 return(out)
             }
-            df_template <- function (name, dims = c(1), sub_param_idx = NULL) {
-                # Extract named args from g3_param() call
-                value <- find_arg('value', 0, sub_param_idx = sub_param_idx)
-                type <- find_arg('type', "")
-
-                # NB: Record logarithmic parameters, so list parameters can be converted at runtime
-                structure(list(value), names = name, logarithmic = grepl("(^|:)LOG(:|$)", type))
-            }
             if (length(x) < 2 || !is.character(x[[2]])) stop("You must supply a name for the g3_param in ", deparse(x))
             if (x[[1]] == 'g3_param_table') {
                 ifmissing <- find_arg('ifmissing', NULL, do_eval = FALSE)
@@ -76,7 +68,7 @@ g3_to_r <- function(
 
                     scope[[paste0("..param:", sub_param_name)]] <<- structure(
                         substitute(stopifnot(p %in% names(param)), list(p = sub_param_name)),
-                        param_template = df_template(sub_param_name, sub_param_idx = i))
+                        param_template = param_template_row(x, sub_param_name, find_arg, sub_param_idx = i))
                     init_list[[sub_param_tuple]] <- substitute(
                         param[[name]], list(
                             name = sub_param_name ))
@@ -107,7 +99,7 @@ g3_to_r <- function(
                 # NB: We haven't actually used ..param:thing, but will end up in top of function anyway
                 scope[[paste0("..param:", x[[2]])]] <<- structure(
                     substitute(stopifnot(p %in% names(param)), list(p = x[[2]])),
-                    param_template = df_template(x[[2]]))
+                    param_template = param_template_row(x, x[[2]], find_arg))
             }
             return(call('[[', as.symbol("param"), x[[2]]))
         }
@@ -208,11 +200,10 @@ g3_to_r <- function(
     # Define all vars, populating scope as side effect
     all_actions_code <- var_defns(rlang::f_rhs(all_actions), rlang::f_env(all_actions))
 
+    parameter_template <- scope_to_parameter_template(scope)
+
     # Names of all logarithmic parameters, which need converting to log space
-    log_params <- as.character(unlist(lapply(scope, function (val) {
-        tmpl <- attr(val, 'param_template')
-        if (isTRUE(attr(tmpl, 'logarithmic'))) names(tmpl) else NULL
-    })))
+    log_params <- as.character(parameter_template$switch[grepl("(^|:)LOG(:|$)", parameter_template$type)])
 
     # Bodge gen_dimnames into environment
     # NB: That we need to do this is a bug
@@ -259,8 +250,10 @@ g3_to_r <- function(
     # Turn call structure into an actual function
     out <- eval(out)
 
-    # Generate pararameter template, add to environment for param default to use
-    model_env$parameter_template <- scope_to_parameter_template(scope, 'list')
+    # Add parameter template to environment for param default to use
+    # NB: g3_to_r() returns the list form of the template. The aim is to eventually remove the list
+    #     form entirely, leaving only the data.frame form
+    model_env$parameter_template <- parameter_template_to_list(parameter_template)
 
     # Attach data to model as closure, compile
     environment(out) <- model_env
