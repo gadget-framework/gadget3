@@ -212,6 +212,42 @@ ok_group('g3a_initialconditions_cv', {
     )), "g3a_renewal_normalcv default")
 })
 
+ok_group('g3a_renewal:renewalnum zeroed in time steps without renewal', {
+    fish <- g3_stock('fish', seq(10, 40, 10)) %>% g3s_age(1, 3)
+    actions <- list(
+        g3a_time(2000, 2002, step_lengths = c(6, 6), project_years = 0),
+        # NB: Two renewal actions for one stock, in the same step
+        g3a_renewal_normalparam(fish,
+            factor_f = ~g3_param("ren.age1", value = 10),
+            mean_f = 25, stddev_f = 5, alpha_f = 1, beta_f = 1,
+            run_age = 1, run_step = 1),
+        g3a_renewal_normalparam(fish,
+            factor_f = ~g3_param("ren.age2", value = 20),
+            mean_f = 25, stddev_f = 5, alpha_f = 1, beta_f = 1,
+            run_age = 2, run_step = 1),
+        gadget3:::g3l_test_dummy_likelihood() )
+    actions <- c(actions, list(g3a_report_detail(actions)))
+    model_fn <- g3_to_r(actions)
+    params <- attr(model_fn, 'parameter_template')
+    r <- attributes(model_fn(params))
+
+    renewalnum <- apply(r$detail_fish__renewalnum, c('age', 'time'), sum)
+    step1 <- c('2000-01', '2001-01', '2002-01')
+    step2 <- c('2000-02', '2001-02', '2002-02')
+    ok(all(renewalnum['age1', step1] > 0), "renewalnum: age1 renewed in step 1")
+    ok(ut_cmp_equal(
+        renewalnum['age2', step1],
+        2 * renewalnum['age1', step1]), "renewalnum: age2 renewed in step 1, not zeroed by the other renewal action")
+    ok(ut_cmp_equal(
+        as.vector(renewalnum[, step2]),
+        rep(0, 3 * 3)), "renewalnum: zero in step 2, without renewal")
+    ok(ut_cmp_equal(
+        as.vector(renewalnum['age3', ]),
+        rep(0, 6)), "renewalnum: age3 never renewed")
+
+    gadget3:::ut_tmb_r_compare2(model_fn, g3_to_tmb(actions), params)
+})
+
 areas <- list(a=1, b=2, c=3, d=4)
 stock_a <- g3_stock('stock_a', seq(10, 10, 5)) %>% g3s_livesonareas(areas[c('a')])
 stock_ac <- g3_stock('stock_ac', seq(10, 10, 5)) %>% g3s_livesonareas(areas[c('a', 'c')])
