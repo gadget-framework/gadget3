@@ -1,8 +1,14 @@
 # Based on:-
 # * https://ropenscilabs.github.io/actions_sandbox/websites-using-pkgdown-bookdown-and-blogdown.html#action-to-deploy-a-bookdown-site
 # * https://github.com/peaceiris/actions-gh-pages
+#
+# * Tag (v*):      Release documentation, deployed to gadget3/
+# * Branch push:   Development documentation, deployed to gadget3-(branch)/
+# * Pull request:  Development documentation, built but not deployed
 on:
   push:
+    branches:
+      - master
     tags:
       - 'v*'
   pull_request:
@@ -10,18 +16,21 @@ on:
       - master
   workflow_dispatch:
 
-name: Render release documentation
+name: Render documentation
 
-# Cancel superseded runs for a pull request, but let every push to master / tag finish
+# Cancel superseded runs for a pull request / branch, but let every tag finish
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   documentation:
     runs-on: ubuntu-latest
+    env:
+      # Release documentation for tags, development documentation for anything else
+      DOCS_DEV: ${{ !startsWith(github.ref, 'refs/tags/') }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
       - uses: r-lib/actions/setup-r@v2
 
@@ -39,13 +48,15 @@ jobs:
       - name: Build site
         run: pkgdown::build_site_github_pages(new_process = FALSE, install = FALSE)
         shell: Rscript {0}
+        env:
+          PKGDOWN_DEV_MODE: ${{ env.DOCS_DEV == 'true' && 'devel' || 'default' }}
 
       - name: Deploy
         if: github.event_name != 'pull_request'
-        uses: peaceiris/actions-gh-pages@v3
+        uses: peaceiris/actions-gh-pages@v4
         with:
           deploy_key: ${{ secrets.ACTIONS_DEPLOY_KEY }}
           external_repository: gadget-framework/gadget-framework.github.io
           publish_branch: master
-          publish_dir: ./docs
-          destination_dir: ./gadget3/
+          publish_dir: ${{ env.DOCS_DEV == 'true' && './docs/dev' || './docs' }}
+          destination_dir: ${{ env.DOCS_DEV == 'true' && format('./gadget3-{0}', github.ref_name) || './gadget3/' }}

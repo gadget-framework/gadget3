@@ -166,7 +166,7 @@ g3a_spawn(
       \item{\eqn{N_{al}}}{Number of parent stock}
       \item{\eqn{W_{al}}}{Weight of parent stock}
       \item{\eqn{p}}{Proportion of parent stock spawning, from \var{proportion_f}}
-      \item{\mu}{Argument provided to function}
+      \item{\eqn{\mu}}{Argument provided to function}
     }
   }
   \subsection{g3a_spawn_recruitment_ricker}{A pair of \link{formula} objects:
@@ -176,8 +176,8 @@ g3a_spawn(
       \item{\eqn{N_{al}}}{Number of parent stock}
       \item{\eqn{W_{al}}}{Weight of parent stock}
       \item{\eqn{p}}{Proportion of parent stock spawning, from \var{proportion_f}}
-      \item{\mu}{Argument provided to function}
-      \item{\lambda}{Argument provided to function}
+      \item{\eqn{\mu}}{Argument provided to function}
+      \item{\eqn{\lambda}}{Argument provided to function}
     }
   }
   \subsection{g3a_spawn_recruitment_bevertonholt}{A pair of \link{formula} objects:
@@ -187,8 +187,8 @@ g3a_spawn(
       \item{\eqn{N_{al}}}{Number of parent stock}
       \item{\eqn{W_{al}}}{Weight of parent stock}
       \item{\eqn{p}}{Proportion of parent stock spawning, from \var{proportion_f}}
-      \item{\mu}{Argument provided to function}
-      \item{\lambda}{Argument provided to function}
+      \item{\eqn{\mu}}{Argument provided to function}
+      \item{\eqn{\lambda}}{Argument provided to function}
     }
   }
   \subsection{g3a_spawn_recruitment_bevertonholt_ss3}{
@@ -204,7 +204,7 @@ g3a_spawn(
       \item{\eqn{R_0}}{Unfished equilibrium recruitment, by default provided by the \code{R0} parameter}
       \item{\eqn{R}}{Recruitment deviates, by default provided by the \code{R} parameter table}
       \item{\eqn{B_0}}{Unfished equilibrium spawning biomass (corresponding to R0), by default provided by the \code{B0} parameter}
-      \item{\lambda}{Argument provided to function}
+      \item{\eqn{\lambda}}{Argument provided to function}
     }
   }
   \subsection{g3a_spawn_recruitment_hockeystick}{A pair of \link{formula} objects:

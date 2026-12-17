@@ -1,5 +1,9 @@
 url: https://gadget-framework.github.io/gadget3
 
+template:
+  bootstrap: 5
+  math-rendering: katex
+
 reference:
 - title: "G3 stock functions"
   desc: "Create stock objects, or add additional dimensions to a stock object"
