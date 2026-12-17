@@ -162,7 +162,7 @@ g3a_initialconditions_normalcv <- function (
 }
 
 # Assign number / mean weight based on formulae
-g3a_renewal_manual <- function (stock, num_f, wgt_f, run_f = ~TRUE, run_at = g3_action_order$renewal) {
+g3a_renewal_manual <- function (stock, num_f, wgt_f, run_f = ~TRUE, run_at = g3_action_order$renewal, action_name = NULL) {
     # See InitialCond::Initialise
     stock__num <- g3_stock_instance(stock, 0)
     stock__wgt <- g3_stock_instance(stock, 1)
@@ -170,7 +170,8 @@ g3a_renewal_manual <- function (stock, num_f, wgt_f, run_f = ~TRUE, run_at = g3_
     stock__renewalwgt <- g3_stock_instance(stock, 0)
 
     out <- list()
-    action_name <- unique_action_name()
+    if (is.null(action_name)) action_name <- unique_action_name()
+
     out[[step_id(run_at, "g3a_renewal", stock, action_name)]] <- g3_step(f_substitute(~{
         debug_label("g3a_renewal for ", stock)
         stock_iterate(stock, if (run_f && renew_into_f) {
@@ -183,6 +184,13 @@ g3a_renewal_manual <- function (stock, num_f, wgt_f, run_f = ~TRUE, run_at = g3_
         num_f = num_f, wgt_f = wgt_f,
         renew_into_f = renewal_into(stock),
         run_f = run_f)))
+
+    # Zero renewal numbers first, so a time step without renewal reports none
+    # NB: We only have one of these per-stock, so multiple renewal actions don't zero each other.
+    #     Step IDs set the order, this is added last so out[[1]] is still the renewal step
+    out[[step_id(run_at, "g3a_renewal", 0, stock)]] <- g3_step(~{
+        stock_with(stock, stock__renewalnum[] <- 0)
+    })
     return(out)
 }
 
@@ -218,15 +226,14 @@ g3a_renewal_normalparam <- function (
         end = NULL))
 
     # NB: Generate action name with our arguments
-    out <- list()
     action_name <- unique_action_name()
-    out[[step_id(run_at, "g3a_renewal", stock, action_name)]] <- g3a_renewal_manual(
+    g3a_renewal_manual(
         stock,
         num_f = g3a_renewal_len_dnorm(mean_f, stddev_f, factor_f),
         wgt_f = g3a_renewal_wgt_wl(alpha_f, beta_f),
         run_f = run_f,
-        run_at = run_at)[[1]]
-    return(out)
+        run_at = run_at,
+        action_name = action_name)
 }
 
 # normalparam, but with a cv_f instead of stddev_f
