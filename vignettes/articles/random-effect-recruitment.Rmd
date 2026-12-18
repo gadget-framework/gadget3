@@ -22,6 +22,14 @@ library(gadget3)
 set.seed(123)
 ```
 
+This vignette runs with either TMB (``g3_to_tmb()``) or RTMB (``g3_to_rtmb()``):
+
+```{r, backend}
+# The first backend listed in G3_TEST (e.g. G3_TEST="rtmb:tmb"), otherwise TMB
+backend <- strsplit(Sys.getenv("G3_TEST"), ":", fixed = TRUE)[[1]][1]
+if (is.na(backend)) backend <- "tmb"
+```
+
 Random effects in TMB run an inner optimisation problem for each run of the model being optimised.
 To include random effects in a gadget3 model, you use the ``g3_param_project()`` series of functions.
 
@@ -39,7 +47,7 @@ actions <- list(
     g3a_time(2000, 2003, c(6,6)),
     g3a_naturalmortality(st, g3a_naturalmortality_exp(
         g3_param_project("M", g3_param_project_dnorm()) )))
-model_cpp <- g3_to_tmb(actions)
+model_cpp <- if (backend == "rtmb") g3_to_rtmb(actions) else g3_to_tmb(actions)
 attr(model_cpp, "parameter_template")[,c("switch", "random", "source")]
 ```
 
@@ -106,7 +114,7 @@ full_actions <- c(actions, list(
     g3a_report_history(actions, "__num$|__wgt$", out_prefix="dend_"),  # NB: Late reporting
     g3l_bounds_penalty(actions),
     NULL ))
-model_cpp <- g3_to_tmb(full_actions)
+model_cpp <- if (backend == "rtmb") g3_to_rtmb(full_actions) else g3_to_tmb(full_actions)
 ```
 
 Next, we define some initial parameters to use.
@@ -184,7 +192,14 @@ Whilst you can use the objective function above for this, it's simpler to do so 
 produced either by ``g3_tmb_fn`` or ``g3_tmb_r``. We will use the latter here:
 
 ```{r, single-run-function}
-fn <- g3_tmb_fn(model_cpp)
+fn <- if (backend == "rtmb") {
+    # NB: There's no g3_tmb_fn() for RTMB, and RTMB's REPORT() only works inside MakeADFun(),
+    #     so use the same actions as a plain R model, returning its reports
+    r_model <- g3_to_r(full_actions)
+    function (params) attributes(r_model(params))
+} else {
+    g3_tmb_fn(model_cpp)
+}
 ```
 
 The resulting ``fn`` function then accepts parameter tables, which we can modify to project into the future.
