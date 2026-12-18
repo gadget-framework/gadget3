@@ -1,3 +1,4 @@
+if (!interactive()) options(warn=2, error = function() { sink(stderr()) ; traceback(3) ; q(status = 1) })
 library(unittest)
 
 library(gadget3)
@@ -8,7 +9,7 @@ ok_group('edit.g3_r - Round-trip through an editor results in working code', {
         nll <- g3_param('nll')
         return(nll)
     }))
-    model_fn_n <- edit(model_fn, editor = '/bin/true')
+    model_fn_n <- edit(model_fn, editor = function (...) NULL)
     attr(model_fn, 'srcref') <- NULL
     attr(model_fn, 'srcfile') <- NULL
     attr(model_fn_n, 'srcref') <- NULL
