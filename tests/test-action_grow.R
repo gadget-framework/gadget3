@@ -119,6 +119,103 @@ ok_group("g3a_grow_impl_bbinom", {
     })
 })
 
+ok_group("g3a_grow_matrix_len", {
+    g3a_grow_matrix_len <- gadget3:::g3a_grow_matrix_len
+
+    # 4 length groups, growing by 0, 1 or 2
+    ok(ut_cmp_identical(g3a_grow_matrix_len(array(as.numeric(1:12), dim = c(4, 3))), array(c(
+        # lg1 grows into 1,2,3, lg2 into 2,3,4, lg3 into 3,4,4+, lg4 can't grow
+        1, 0, 0, 0,
+        5, 2, 0, 0,
+        9, 6, 3, 0,
+        0, 10, 7 + 11, 4 + 8 + 12), dim = c(4, 4))), "Growth into the maximum length group is summed there")
+
+    # The loop over length groups this replaced
+    loop_matrix_len <- function (delta_l) {
+        na <- dim(delta_l)[[1]]
+        n <- dim(delta_l)[[2]] - 1
+        growth.matrix <- array(0, c(na, na))
+        for (lg in 1:na) {
+            if (lg == na) {
+                growth.matrix[na, na] <- sum(delta_l[lg, ])
+            } else if (lg + n > na) {
+                growth.matrix[lg, lg:(na - 1)] <- delta_l[lg, 1:(na - lg)]
+                growth.matrix[lg, na] <- sum(delta_l[lg, (na - lg + 1):(n + 1)])
+            } else {
+                growth.matrix[lg, lg:(n + lg)] <- delta_l[lg, ]
+            }
+        }
+        growth.matrix
+    }
+    for (dims in list(c(23, 6), c(6, 6), c(3, 6), c(5, 1), c(1, 4))) {
+        delta_l <- array(runif(prod(dims)), dim = dims)
+        ok(ut_cmp_equal(g3a_grow_matrix_len(delta_l), loop_matrix_len(delta_l), tolerance = 0),
+            paste(dims[[1]], "length groups,", dims[[2]], "deltas: Same as looping over length groups"))
+    }
+
+    # Under RTMB, with the deltas as AD values
+    actions <- list(g3_formula(
+        {
+            gm <- g3a_grow_matrix_len(array(g3_param_vector('dl', value = dl_start, optimise = TRUE), dim = c(5, 3)))
+            REPORT(gm)
+            nll <- nll + sum(gm * seq_len(25))
+            return(nll)
+        },
+        g3a_grow_matrix_len = g3a_grow_matrix_len,
+        dl_start = runif(15),
+        nll = 0.0, gm = array(0, dim = c(5, 5)) ))
+    gadget3:::ut_rtmb_r_compare(g3_to_r(actions), attr(g3_to_r(actions), 'parameter_template'), points = list(
+        list(dl = runif(15)) ))
+})
+
+ok_group("g3a_grow_matrix_wgt", {
+    g3a_grow_matrix_wgt <- gadget3:::g3a_grow_matrix_wgt
+
+    # 4 length groups, growing by 0, 1 or 2
+    ok(ut_cmp_identical(g3a_grow_matrix_wgt(array(as.numeric(1:12), dim = c(4, 3))), array(c(
+        # lg1 grows into 1,2,3, lg2 into 2,3,4, lg3 into 3,4 (growth by 2 dropped), lg4 only stays
+        1, 0, 0, 0,
+        5, 2, 0, 0,
+        9, 6, 3, 0,
+        0, 10, 7, 4), dim = c(4, 4))), "Weight changes for growth beyond the maximum length group are dropped")
+
+    # The loop over length groups this replaced
+    loop_matrix_wgt <- function (delta_w) {
+        na <- dim(delta_w)[[1]]
+        n <- dim(delta_w)[[2]] - 1
+        wgt.matrix <- array(0, c(na, na))
+        for (lg in 1:na) {
+            if (lg == na) {
+                wgt.matrix[lg, lg:na] <- delta_w[lg, 1:(na - lg + 1)]
+            } else if (lg + n > na) {
+                wgt.matrix[lg, lg:na] <- delta_w[lg, 1:(na - lg + 1)]
+            } else {
+                wgt.matrix[lg, lg:(n + lg)] <- delta_w[lg, ]
+            }
+        }
+        wgt.matrix
+    }
+    for (dims in list(c(23, 6), c(6, 6), c(3, 6), c(5, 1), c(1, 4))) {
+        delta_w <- array(runif(prod(dims)), dim = dims)
+        ok(ut_cmp_equal(g3a_grow_matrix_wgt(delta_w), loop_matrix_wgt(delta_w), tolerance = 0),
+            paste(dims[[1]], "length groups,", dims[[2]], "deltas: Same as looping over length groups"))
+    }
+
+    # Under RTMB, with the deltas as AD values
+    actions <- list(g3_formula(
+        {
+            wm <- g3a_grow_matrix_wgt(array(g3_param_vector('dw', value = dw_start, optimise = TRUE), dim = c(5, 3)))
+            REPORT(wm)
+            nll <- nll + sum(wm * seq_len(25))
+            return(nll)
+        },
+        g3a_grow_matrix_wgt = g3a_grow_matrix_wgt,
+        dw_start = runif(15),
+        nll = 0.0, wm = array(0, dim = c(5, 5)) ))
+    gadget3:::ut_rtmb_r_compare(g3_to_r(actions), attr(g3_to_r(actions), 'parameter_template'), points = list(
+        list(dw = runif(15)) ))
+})
+
 ok_group("g3a_growmature", {
     actions <- list(
         g3a_time(2000, 2001, project_years = 0),
@@ -181,5 +278,5 @@ ok_group("g3a_growmature", {
         (600 * 100000 + 500 * 10000*0.5 + 400 * 1000*0.5) / 105500,
         NULL), tolerance = 1e-5), "Weight scaled, empty length group keeps its weight rather than going to infinity or zero")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, rtmb_test_level = 1)
 })

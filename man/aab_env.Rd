@@ -37,7 +37,10 @@
   Due to TMB limitations these should be used when you have a vector not scalar input.
 }
 
-\section{ADREPORT}{TMB's \code{ADREPORT} function. See \link[TMB:sdreport]{sdreport} documentation}
+\section{ADREPORT}{
+  TMB's \code{ADREPORT} function. See \link[TMB:sdreport]{sdreport} documentation.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::ADREPORT}. Does nothing in \code{\link{g3_to_r}} models.
+}
 
 \section{as_integer}{C++ compatible equivalent to \code{\link{as.integer}}}
 
@@ -72,8 +75,15 @@
 
 \section{lgamma_vec}{Vector equivalent of \code{\link{lgamma}}}
 
+\section{is.nan / is.finite}{
+  \code{\link{is.nan}} and \code{\link{is.finite}}.
+  In \code{\link{g3_to_rtmb}} models, the answer for AD values is decided when the model is taped,
+  as it is with TMB.
+}
+
 \section{logspace_add}{
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
+  In \code{\link{g3_to_rtmb}} models, RTMB's \code{logspace_add}.
 }
 
 \section{normalize_vec}{
@@ -104,6 +114,8 @@
 
 \section{REPORT}{
   TMB's \code{REPORT} function.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::REPORT}.
+  In \code{\link{g3_to_r}} models, adds the variable as an attribute of \var{nll}.
 }
 
 \section{REprintf}{

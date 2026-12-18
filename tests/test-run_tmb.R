@@ -660,6 +660,26 @@ actions <- c(actions, ~{
 })
 expecteds$assign_nullary_out <- 42.9
 
+# A native function given by name, under another name in R
+native_by_name <- g3_native(r = quote(exp), cpp = quote(std::exp))
+native_by_name_out <- 0.0
+actions <- c(actions, ~{
+    comment('native_by_name')
+    native_by_name_out <- native_by_name(1.5)
+    REPORT(native_by_name_out)
+})
+expecteds$native_by_name_out <- exp(1.5)
+
+# A native function given by name with casts, under another name in R
+native_cast_by_name <- g3_native(r = quote(exp), cpp = list(quote(std::exp), "double"))
+native_cast_by_name_out <- 0.0
+actions <- c(actions, ~{
+    comment('native_cast_by_name')
+    native_cast_by_name_out <- native_cast_by_name(1.5)
+    REPORT(native_cast_by_name_out)
+})
+expecteds$native_cast_by_name_out <- exp(1.5)
+
 cmp_inf <- array(c(5, Inf), dim = c(2))
 cmp_inf_out <- array(0, dim = c(4))
 actions <- c(actions, ~{

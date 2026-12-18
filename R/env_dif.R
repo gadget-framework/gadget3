@@ -4,6 +4,10 @@ g3_env$dif_pmax <- g3_native(r = function(a, b, scale) {
 
     dim(b) <- NULL
     logspace_add(a * scale, b * scale) / scale
+}, rtmb = function(a, b, scale) {
+    # NB: As logspace_add(), RTMB won't do pmax() / pmin() of AD values
+    dim(b) <- NULL
+    RTMB::logspace_add(a * scale, b * scale) / scale
 }, cpp = '
 // Scalar templates
 template<typename T, typename LimitT, TYPE_IS_SCALAR(T), TYPE_IS_SCALAR(LimitT)>

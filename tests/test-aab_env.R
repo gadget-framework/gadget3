@@ -178,4 +178,4 @@ for (n in ls(expecteds)) {
         tolerance = if (is.null(tolerances[[n]])) 1e-6 else tolerances[[n]] ), n)
 }
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, rtmb_test_level = 1)

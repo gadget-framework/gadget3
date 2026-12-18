@@ -10,6 +10,20 @@ g3_env$param_project_pool_mean <- g3_native(r = function (var, from_y, to_y, tot
     x <- var[idx[idx <= length(var)]]
     x <- x[is.finite(x)]
     if (logspace) log(mean(exp(x))) else mean(x)
+}, rtmb = function (var, from_y, to_y, total_years, step_count, logspace) {
+    epy <- if (length(var) == total_years) 1L else step_count  # Entries per year
+    from_y <- max(from_y, 0L)
+    idx <- seq_len(max(to_y - from_y + 1L, 0L) * epy) + from_y * epy
+    x <- var[idx[idx <= length(var)]]
+    # NB: Which values are to be projected (non-finite) is decided when taping,
+    #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+    tapeconfig <- RTMB::TapeConfig()
+    RTMB::TapeConfig(comparison = "allow")
+    finite <- is.finite(x)
+    RTMB::TapeConfig(tapeconfig)
+    x <- x[finite]
+    # NB: mean() isn't overloaded for AD values
+    if (logspace) log(sum(exp(x)) / length(x)) else sum(x) / length(x)
 }, cpp = '[](array<Type> var, int from_y, int to_y, int total_years, int step_count, int logspace) -> Type {
     int epy = var.size() == total_years ? 1 : step_count;  // Entries per year
     if (from_y < 0) from_y = 0;
@@ -74,6 +88,17 @@ g3_param_project_dlnorm <- function (
 
         lvar[!is.finite(lvar)] <- rnorm(count, mean = lmean - exp(2*lstddev) / 2, sd = exp(lstddev))
         return(lvar)
+    }, rtmb = function (lvar, lmean, lstddev) {
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+        tapeconfig <- RTMB::TapeConfig()
+        RTMB::TapeConfig(comparison = "allow")
+        finite <- is.finite(lvar)
+        RTMB::TapeConfig(tapeconfig)
+        # NB: rnorm() can't take AD values, so scale standard normals. The draws
+        #     match rnorm(n, mean, sd), which also computes mean + sd * z
+        lvar[!finite] <- (lmean - exp(2*lstddev) / 2) + exp(lstddev) * stats::rnorm(sum(!finite))
+        return(lvar)
     }, cpp = '[](array<Type> lvar, Type lmean, Type lstddev) {
         int count = lvar.size() - lvar.isFinite().count();
 
@@ -119,6 +144,16 @@ g3_param_project_dnorm <- function (
     g3_param_project_dnorm <- g3_native(r = function (var, mean, stddev) {
         var[!is.finite(var)] <- rnorm(length(var[!is.finite(var)]), mean = mean, sd = stddev)
         return(var)
+    }, rtmb = function (var, mean, stddev) {
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+        tapeconfig <- RTMB::TapeConfig()
+        RTMB::TapeConfig(comparison = "allow")
+        finite <- is.finite(var)
+        RTMB::TapeConfig(tapeconfig)
+        # NB: rnorm() can't take AD values, so scale standard normals (as rnorm() does)
+        var[!finite] <- mean + stddev * stats::rnorm(sum(!finite))
+        return(var)
     }, cpp = '[](array<Type> var, Type mean, Type stddev) {
         int count = var.size() - var.isFinite().count();
 
@@ -160,6 +195,18 @@ g3_param_project_rwalk <- function (
         dim(final_finite) <- NULL
         var[!is.finite(var)] <- final_finite +
             cumsum(rnorm(length(var[!is.finite(var)]), mean = mean, sd = stddev))
+        return(var)
+    }, rtmb = function (var, mean, stddev) {
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+        tapeconfig <- RTMB::TapeConfig()
+        RTMB::TapeConfig(comparison = "allow")
+        finite <- is.finite(var)
+        RTMB::TapeConfig(tapeconfig)
+        final_finite <- tail(var[finite], 1)
+        dim(final_finite) <- NULL
+        # NB: rnorm() can't take AD values, so scale standard normals (as rnorm() does)
+        var[!finite] <- final_finite + cumsum(mean + stddev * stats::rnorm(sum(!finite)))
         return(var)
     }, cpp = '[](array<Type> var, Type mean, Type stddev) -> array<Type> {
         int count = var.size() - var.isFinite().count();
@@ -214,6 +261,19 @@ g3_param_project_ar1 <- function (
             # noisestddev needs to be > 0, or nll is inf. Optimiser will need a curve of some kind to work with
             max(noisestddev, 1e-7),
             log = TRUE ))
+    }, rtmb = function (var, phi, stddev, level) {
+        noisemean <- 0
+        # NB: max() of an AD value isn't allowed, so select with the comparison on the tape
+        too_small <- stddev < 1e-7
+        noisestddev <- too_small * 1e-7 + (1 - too_small) * stddev
+
+        lastvar <- head(var, -1)
+        curvar <- tail(var, -1)
+        c(0, -dnorm(
+            curvar - phi * lastvar - (1 - phi) * level,
+            noisemean,
+            noisestddev,
+            log = TRUE ))
     }, cpp = '[](array<Type> var, Type phi, Type stddev, Type level) -> vector<Type> {
         Type noisemean = 0;
         Type noisestddev = stddev;
@@ -241,6 +301,27 @@ g3_param_project_ar1 <- function (
         for (i in seq_along(var)) {
             if (!is.finite(var[[i]])) {  # Ignore non-projection values
                 var[[i]] <- phi * lastvar + (1 - phi) * level + rnorm(1, noisemean, noisestddev)
+            }
+            lastvar <- var[[i]]
+        }
+        return(var)
+    }, rtmb = function (var, phi, stddev, level) {
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+        tapeconfig <- RTMB::TapeConfig()
+        RTMB::TapeConfig(comparison = "allow")
+        finite <- is.finite(var)
+        RTMB::TapeConfig(tapeconfig)
+        if (all(finite)) return(var)
+        noisemean <- 0
+        noisestddev <- stddev
+
+        lastvar <- 0
+        for (i in seq_along(var)) {
+            if (!finite[[i]]) {  # Ignore non-projection values
+                # NB: "[<-" not "[[<-", as RTMB only overloads "[<-". rnorm() can't take AD values,
+                #     so scale a standard normal (as rnorm() does)
+                var[i] <- phi * lastvar + (1 - phi) * level + (noisemean + noisestddev * stats::rnorm(1))
             }
             lastvar <- var[[i]]
         }
@@ -332,6 +413,27 @@ g3_param_project_logar1 <- function (
             lastlogvar <- logvar[[i]]
         }
         return(logvar)
+    }, rtmb = function (logvar, phi, lstddev, loglevel) {
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+        tapeconfig <- RTMB::TapeConfig()
+        RTMB::TapeConfig(comparison = "allow")
+        finite <- is.finite(logvar)
+        RTMB::TapeConfig(tapeconfig)
+        if (all(finite)) return(logvar)
+        noisemean <- 0 - exp(2*lstddev) / 2
+        noisestddev <- exp(lstddev)
+
+        lastlogvar <- 0
+        for (i in seq_along(logvar)) {
+            if (!finite[[i]]) {  # Ignore non-projection values
+                # NB: "[<-" not "[[<-", as RTMB only overloads "[<-". rnorm() can't take AD values,
+                #     so scale a standard normal (as rnorm() does)
+                logvar[i] <- phi * lastlogvar + (1 - phi) * loglevel + (noisemean + noisestddev * stats::rnorm(1))
+            }
+            lastlogvar <- logvar[[i]]
+        }
+        return(logvar)
     }, cpp = '[](array<Type> logvar, Type phi, Type lstddev, Type loglevel) -> vector<Type> {
         if (logvar.allFinite()) return logvar;
         Type noisemean = 0 - exp(2*lstddev) / 2;
@@ -387,6 +489,42 @@ g3_param_project_bootstrap <- function (
                     # logvar[y, s] = logvar[src_y, s], i.e. copy whole year. Final year may be truncated, so check dst
                     dst <- y * epy + s
                     if (dst <= length(logvar) && !is.finite(logvar[[dst]])) logvar[[dst]] <- logvar[[src_y * epy + s]]
+                }
+                y <- y + 1L
+            }
+        }
+        return(logvar)
+    }, rtmb = function (logvar, from_y, to_y, block_size, total_years, step_count) {
+        # logvar: log-space values by year (or year/step), finite for years from parameters, NaN for years to project
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does. RTMB only allows is.finite() of AD values with "allow"
+        tapeconfig <- RTMB::TapeConfig()
+        RTMB::TapeConfig(comparison = "allow")
+        finite <- is.finite(logvar)
+        RTMB::TapeConfig(tapeconfig)
+        if (all(finite)) return(logvar)
+        epy <- if (length(logvar) == total_years) 1L else step_count  # Entries per year
+
+        # Only sample from years before projection starts (also excludes retro years)
+        first_proj_y <- (which(!finite)[[1]] - 1L) %/% epy
+        from_y <- max(from_y, 0L)
+        to_y <- min(to_y, first_proj_y - 1L)
+        pool_size <- to_y - from_y + 1L
+        if (pool_size < 1L || block_size < 1L) return(logvar)  # Nothing to sample from, leave as NaN
+        block_size <- min(block_size, pool_size)  # Blocks can't be longer than the pool
+
+        y <- first_proj_y
+        while (y < total_years) {
+            # Start a new block at a random year in the pool, such that the whole block fits within the pool
+            start <- floor(stats::runif(1) * (pool_size - block_size + 1L))
+            for (j in seq_len(min(block_size, total_years - y)) - 1L) {
+                src_y <- from_y + start + j
+                for (s in seq_len(epy)) {
+                    # logvar[y, s] = logvar[src_y, s], i.e. copy whole year. Final year may be truncated, so check dst
+                    # NB: Each dst is only visited once, so (finite) from before copying is still accurate.
+                    #     "[<-" not "[[<-", as RTMB only overloads "[<-"
+                    dst <- y * epy + s
+                    if (dst <= length(logvar) && !finite[[dst]]) logvar[dst] <- logvar[[src_y * epy + s]]
                 }
                 y <- y + 1L
             }

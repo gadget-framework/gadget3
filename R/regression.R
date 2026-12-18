@@ -46,4 +46,37 @@ regression_linear <- g3_native(r = function (N, I, fixed_intercept, fixed_slope)
     out(1) = intercept;
     out(2) = slope;
     return out;
-}', depends = c('avoid_zero'))
+}', depends = c('avoid_zero'), rtmb = function (N, I, fixed_intercept, fixed_slope) {
+    # TRUE iff value is finite in both vectors
+    # NB: Model values are NaN for time points the model didn't reach (e.g.
+    #     retro_years), so decide when taping, as the C++ version does with
+    #     asDouble(). RTMB only allows is.finite() of AD values with "allow"
+    tapeconfig <- RTMB::TapeConfig()
+    RTMB::TapeConfig(comparison = "allow")
+    finites <- is.finite(N) & is.finite(I)
+    fixed_slope_finite <- is.finite(fixed_slope)
+    fixed_intercept_finite <- is.finite(fixed_intercept)
+    RTMB::TapeConfig(tapeconfig)
+
+    # NB: mean() isn't overloaded for AD values
+    meanI <- sum(I[finites]) / sum(finites)
+    meanN <- sum(N[finites]) / sum(finites)
+
+    if (fixed_slope_finite) {
+        slope <- fixed_slope
+    } else {
+        Imd <- I[finites] - meanI
+        Nmd <- N[finites] - meanN
+        slope <- sum(Imd * Nmd) / avoid_zero(sum(Nmd**2))
+    }
+    if (fixed_intercept_finite) {
+        intercept <- fixed_intercept
+    } else {
+        intercept <- meanI - slope * meanN
+    }
+
+    return(c(
+        nll =  sum((intercept + slope * N[finites] - I[finites])**2),
+        intercept = intercept,
+        slope = slope ))
+})

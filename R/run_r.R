@@ -8,13 +8,22 @@ g3_to_r <- function(
         trace = FALSE,
         strict = FALSE,
         cmp_options = list(optimize = 3) ) {
+    g3_to_r_backend("r", actions, work_dir = work_dir, trace = trace, strict = strict, cmp_options = cmp_options,
+        # NB: R envs look like globalenv() <- package:attached <- package:attached <- .. <- baseenv() <- emptyenv()
+        #     Attach to one up from globalenv()
+        fn_env = parent.env(globalenv()) )
+}
+
+# Compile actions into an R function for (backend), either "r" for plain R
+# (g3_to_r()), or "rtmb" for RTMB (g3_to_rtmb()). (fn_env) is the parent of
+# the function's environment
+g3_to_r_backend <- function(backend, actions, work_dir, trace, strict, cmp_options, fn_env) {
+    backend <- match.arg(backend, c("r", "rtmb"))
     collated_actions <- g3_collate(actions)
     all_actions <- f_concatenate(c(
         collated_actions,
         NULL), parent = g3_env, wrap_call = call("while", TRUE))
-    # NB: R envs look like globalenv() <- package:attached <- package:attached <- .. <- baseenv() <- emptyenv()
-    #     Attach to one up from globalenv()
-    model_env <- new.env(parent = parent.env(globalenv()))
+    model_env <- new.env(parent = fn_env)
     scope <- list()
 
     # R always reports
@@ -44,14 +53,6 @@ g3_to_r <- function(
                 if (!is.null(sub_param_idx) && length(out) > 1) out <- out[[sub_param_idx]]
                 return(out)
             }
-            df_template <- function (name, dims = c(1), sub_param_idx = NULL) {
-                # Extract named args from g3_param() call
-                value <- find_arg('value', 0, sub_param_idx = sub_param_idx)
-                type <- find_arg('type', "")
-
-                # NB: Record logarithmic parameters, so list parameters can be converted at runtime
-                structure(list(value), names = name, logarithmic = grepl("(^|:)LOG(:|$)", type))
-            }
             if (length(x) < 2 || !is.character(x[[2]])) stop("You must supply a name for the g3_param in ", deparse(x))
             if (x[[1]] == 'g3_param_table') {
                 ifmissing <- find_arg('ifmissing', NULL, do_eval = FALSE)
@@ -76,7 +77,7 @@ g3_to_r <- function(
 
                     scope[[paste0("..param:", sub_param_name)]] <<- structure(
                         substitute(stopifnot(p %in% names(param)), list(p = sub_param_name)),
-                        param_template = df_template(sub_param_name, sub_param_idx = i))
+                        param_template = param_template_row(x, sub_param_name, find_arg, sub_param_idx = i))
                     init_list[[sub_param_tuple]] <- substitute(
                         param[[name]], list(
                             name = sub_param_name ))
@@ -107,7 +108,7 @@ g3_to_r <- function(
                 # NB: We haven't actually used ..param:thing, but will end up in top of function anyway
                 scope[[paste0("..param:", x[[2]])]] <<- structure(
                     substitute(stopifnot(p %in% names(param)), list(p = x[[2]])),
-                    param_template = df_template(x[[2]]))
+                    param_template = param_template_row(x, x[[2]], find_arg))
             }
             return(call('[[', as.symbol("param"), x[[2]]))
         }
@@ -129,13 +130,17 @@ g3_to_r <- function(
             if (inherits(all_defns[[var_name]], 'g3_native')
                     && !(var_name %in% names(scope))) {
                 var_defns(attr(all_defns[[var_name]], 'g3_native_depends'), env)
-                if (is.function(all_defns[[var_name]])) {
-                    fn_defn <- all_defns[[var_name]]
+                native_defn <- all_defns[[var_name]]
+                if (backend == "rtmb" && !is.null(attr(native_defn, 'g3_native_rtmb'))) {
+                    native_defn <- attr(native_defn, 'g3_native_rtmb')
+                }
+                if (is.function(native_defn)) {
+                    fn_defn <- native_defn
                     environment(fn_defn) <- env  # TODO: This should be the output function scope, not env.
                     scope[[var_name]] <<- call("<-", as.symbol(var_name), fn_defn)
-                } else if (is.character(all_defns[[var_name]]) && all_defns[[var_name]] != var_name) {
-                    # R function, not part of baseenv
-                    scope[[var_name]] <<- call("<-", as.symbol(var_name), as.symbol(all_defns[[var_name]]))
+                } else if (!identical(g3_native_name(native_defn), as.symbol(var_name))) {
+                    # Name of a function with a different name, e.g. lgamma_vec <- lgamma
+                    scope[[var_name]] <<- call("<-", as.symbol(var_name), g3_native_name(native_defn))
                 }
                 next
             }
@@ -208,11 +213,10 @@ g3_to_r <- function(
     # Define all vars, populating scope as side effect
     all_actions_code <- var_defns(rlang::f_rhs(all_actions), rlang::f_env(all_actions))
 
+    parameter_template <- scope_to_parameter_template(scope)
+
     # Names of all logarithmic parameters, which need converting to log space
-    log_params <- as.character(unlist(lapply(scope, function (val) {
-        tmpl <- attr(val, 'param_template')
-        if (isTRUE(attr(tmpl, 'logarithmic'))) names(tmpl) else NULL
-    })))
+    log_params <- as.character(parameter_template$switch[grepl("(^|:)LOG(:|$)", parameter_template$type)])
 
     # Bodge gen_dimnames into environment
     # NB: That we need to do this is a bug
@@ -225,6 +229,12 @@ g3_to_r <- function(
     # Wrap all steps in a function call
     out <- call("function", pairlist(param = quote( parameter_template )), as.call(c(
         list(as.symbol(open_curly_bracket)),
+        if (backend == "rtmb") list(quote({
+            # NB: Put AD comparisons on the tape as 0/1 (see ratio_add_pop()), rather than an error
+            tapeconfig_orig <- RTMB::TapeConfig()
+            RTMB::TapeConfig(comparison = "tape")
+            on.exit(RTMB::TapeConfig(tapeconfig_orig))
+        })),
         # Prefix with df -> list converstion, if needed
         list(substitute( if (is.data.frame(param)) {
             param_lower <- structure(param$lower, names = param$switch)
@@ -259,14 +269,19 @@ g3_to_r <- function(
     # Turn call structure into an actual function
     out <- eval(out)
 
-    # Generate pararameter template, add to environment for param default to use
-    model_env$parameter_template <- scope_to_parameter_template(scope, 'list')
+    # Add parameter template to environment for param default to use
+    # NB: g3_to_r() returns the list form of the template. The aim is to eventually remove the list
+    #     form entirely, leaving only the data.frame form
+    if (backend == "r") parameter_template <- parameter_template_to_list(parameter_template)
+    model_env$parameter_template <- parameter_template
 
     # Attach data to model as closure, compile
     environment(out) <- model_env
     out <- g3_r_compile(out, work_dir = work_dir, cmp_options = cmp_options)
 
-    class(out) <- c("g3_r", class(out))
+    # NB: An RTMB model is g3_rtmb, not g3_r, as gadgetutils runs g3_r models in R for reports, and
+    #     RTMB::REPORT() doesn't work outside MakeADFun()
+    class(out) <- c(paste0("g3_", backend), class(out))
     attr(out, 'actions') <- actions
     attr(out, 'parameter_template') <- model_env$parameter_template
     return(out)

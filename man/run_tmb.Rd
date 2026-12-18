@@ -59,6 +59,7 @@ g3_tmb_relist(parameters, par)
   }
   \item{cpp_code}{
     cpp_code as produced by \var{g3_to_tmb}.
+    \code{g3_tmb_adfun} also takes a model from \code{\link{g3_to_rtmb}}, see Details.
   }
   \item{parameters, def.parameters}{
     Parameter table as produced by \code{attr(g3_to_tmb(...), 'parameter_template')},
@@ -95,6 +96,7 @@ g3_tmb_relist(parameters, par)
   }
   \item{...}{
     Any other options handed directly to \link[TMB:MakeADFun]{MakeADFun}
+    (\code{RTMB::MakeADFun} for a \code{\link{g3_to_rtmb}} model)
     or \code{\link{g3_tmb_adfun}} (for \code{\link{g3_tmb_fn}}).
   }
 }
@@ -107,6 +109,23 @@ g3_tmb_relist(parameters, par)
 
     If \link[TMB:MakeADFun]{MakeADFun} is crashing your R session, then you can use \var{output_script} to run
     in a separate R session. Use this with \link[TMB:gdbsource]{gdbsource} to debug your model.
+
+    Given a \code{\link{g3_to_rtmb}} model, \code{g3_tmb_adfun} tapes it with \code{RTMB::MakeADFun} instead.
+    The parameters with \var{optimise} or \var{random} set become RTMB's parameters, the \var{random} ones
+    as random effects. As with TMB, \var{LOG} parameters are on the log scale, and they are named as
+    \code{\link{g3_tmb_par}} names them, so the other \code{g3_tmb_*} functions work with the result.
+    All other parameters are fixed at their value in \var{parameters}, and given to the model as plain
+    numbers, so the model can make decisions on them (e.g. \var{retro_years}).
+    The differences from TMB are:
+    \itemize{
+      \item \var{compile_flags}, \var{work_dir}, \var{output_script} & \var{compile_args} are only for TMB,
+        and are an error if given
+      \item There is no objective without derivatives, so \code{type = "Fun"} is an error.
+        For single model runs, use \code{\link{g3_to_r}} with the same actions
+      \item Random draws (e.g. projections) are made when taping, and are fixed for the life of the objective.
+        \code{obj$report()} runs the model again, so draws again
+      \item Use \code{RTMB::sdreport} rather than \code{TMB::sdreport}
+    }
   }
   \subsection{g3_tmb_fn}{
     Wraps \code{\link{g3_tmb_adfun}} to produce a function suitable for single model runs or projection, like \code{\link{g3_to_r}}.
@@ -127,7 +146,7 @@ g3_tmb_relist(parameters, par)
     }
     Use e.g. \code{attr(cpp_code, 'parameter_template')} to retrieve them.
   }
-  \subsection{g3_tmb_adfun}{An ADFun as produced by TMB's \link[TMB:MakeADFun]{MakeADFun}, or location of temporary script if \var{output_script} is TRUE}
+  \subsection{g3_tmb_adfun}{An ADFun as produced by TMB's \link[TMB:MakeADFun]{MakeADFun} (or \code{RTMB::MakeADFun} for a \code{\link{g3_to_rtmb}} model), or location of temporary script if \var{output_script} is TRUE}
   \subsection{g3_tmb_fn}{
     An R function with the signature \code{function (par = NULL)}, where:
     \var{par} can be \code{NULL} (use default parameter values), a parameter template \code{\link{data.frame}}, or a parameter list.

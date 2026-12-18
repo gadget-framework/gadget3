@@ -9,22 +9,32 @@
 }
 
 \usage{
-g3_native(r, cpp, depends = c())
+g3_native(r, cpp, depends = c(), rtmb = NULL)
 g3_global_formula(f = quote(noop), init_val = NULL)
 }
 
 \arguments{
   \item{r}{
-    An R \link{function} to decorate with a 'C++' equivalent
+    An R \link{function} to decorate with a 'C++' equivalent,
+    or the name of one as a \link{symbol}, e.g. \code{quote(dpois)}
   }
   \item{cpp}{Either: \enumerate{
+    \item{The name of an equivalent native 'C++' function as a \link{symbol}, e.g. \code{quote(REPORT)}}
     \item{A character string containing the 'C++' equivalent as a Lambda function}
     \item{A character string containing 'C++' function template definition, calling the function \code{ __fn__}}
-    \item{A \link{list} of type-casts to use when calling an equivalently named native function}
+    \item{A \link{list} of the name of a native 'C++' function as a \link{symbol}, then type-casts for each argument, e.g. \code{list(quote(dpois), "Type", "Type", "int")}}
+    \item{\code{NULL}, for an equivalently named native function, as giving its name}
   }}
   \item{depends}{
     A \link{list} of string names of dependent functions.
     The content of this and the initial \code{[]} for any Lambda function should match.
+  }
+  \item{rtmb}{
+    An optional R \link{function} to use in place of \var{r} in \code{\link{g3_to_rtmb}} models,
+    for when \var{r} doesn't work with RTMB's AD types.
+    Or the name of a function as a \link{symbol}, found in RTMB's exported functions or base R,
+    e.g. \code{quote(REPORT)} for \code{RTMB::REPORT}.
+    If \code{NULL}, \var{r} is used.
   }
   \item{f}{
     An optional \link{formula} to modify the content of a globablly-defined variable
@@ -40,7 +50,7 @@ g3_global_formula(f = quote(noop), init_val = NULL)
 
 \value{
   \subsection{g3_native}{
-    Returns a function that can be used in formulas for both R and TMB-based models.
+    Returns a function that can be used in formulas for R, RTMB and TMB-based models.
   }
 
   \subsection{g3_global_formula}{
