@@ -79,10 +79,11 @@ message.
 
 * Unit tests are `tests/test-<R file>[-<topic>].R`, using `unittest` (`ok_group()`, `ok()`,
   `ut_cmp_equal()`, `ut_cmp_identical()`, `ut_cmp_error()`). Run one with
-  `make install && Rscript tests/test-foo.R`, prefixed with `G3_TEST_TMB=1` to include TMB.
+  `make install && Rscript tests/test-foo.R`, prefixed with `G3_TEST=tmb` to include TMB.
 * Compare R and TMB output with `gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)`:
-  * It runs when `G3_TEST_TMB` >= its `g3_test_tmb` argument (default 1). Pass `g3_test_tmb = 2`
-    for extra edge-case comparisons that only the full run needs.
+  * `G3_TEST` lists the backends to compare with, separated by `:`. It runs when `G3_TEST`
+    includes `tmb`, or `tmb2` for comparisons with `g3_test_tmb = 2`: extra edge cases that only
+    the full run needs. `gadget3:::ut_test_backend("tmb")` reads it for tests' other TMB checks.
   * It also checks the TMB gradient is finite, unless there are random effects. If a test
     deliberately sits where the gradient isn't defined, pass `test_gr = FALSE` and say why in an
     `NB:` comment.
@@ -92,9 +93,9 @@ message.
   fix changes results, update the hand calculation to match the new semantics.
 * `make` targets:
   * `make test`: unit tests, R only (parallel, stops at the first failure)
-  * `make test G3_TEST_TMB=1`: unit tests, also comparing against TMB
+  * `make test G3_TEST=tmb`: unit tests, also comparing against TMB
   * `make inttest`: integration tests (including gadget2 comparisons), then vignettes with TMB
-  * `make test inttest vignettes G3_TEST_TMB=2`: the full run, needed before a series is done
+  * `make test inttest vignettes G3_TEST=tmb:tmb2`: the full run, needed before a series is done
   * A failure shows as `not ok` in the output, and a passing file ends `# Looks like you passed`.
 
 ## Baselines
@@ -104,7 +105,7 @@ review:
 
 * `inttest/codegeneration*/` (`ling.R`, `ling.cpp`, `model.R`, `model.cpp`) are written by
   `make inttest`.
-* `baseline/*.cpp` are written by the vignettes when `G3_TEST_TMB` is set, via
+* `baseline/*.cpp` are written by the vignettes when `G3_TEST` includes `tmb`, via
   `vignette_base_dir()`. `baseline/*.params` are only written if missing.
 
 Commit only these files in the `baseline:` commit. If the full run leaves them unchanged, the

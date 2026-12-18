@@ -4,8 +4,8 @@ TARBALL=$(PACKAGE)_$(VERSION).tar.gz
 
 all:
 	make test
-	make test G3_TEST_TMB=1
-	make inttest G3_TEST_TMB=1
+	make test G3_TEST=tmb
+	make inttest G3_TEST=tmb
 	make check-as-cran
 
 install:
@@ -47,11 +47,11 @@ test: install
 
 inttest: install
 	parallel -j 8 --halt now,fail=1 Rscript ::: inttest/*/run.R
-	make vignettes G3_TEST_TMB=1
+	make vignettes G3_TEST=tmb
 
 coverage:
 	# NB: TMB transpiling and covr clash badly
-	G3_TEST_TMB="" R --vanilla -e 'covr::package_coverage(type = "all", line_exclusions = list("R/run_tmb.R"))'
+	G3_TEST="" R --vanilla -e 'covr::package_coverage(type = "all", line_exclusions = list("R/run_tmb.R"))'
 
 release: release-description release-news
 	git commit -m "Release version $(NEW_VERSION)" $(wildcard DESCRIPTION ChangeLog NEWS.md)

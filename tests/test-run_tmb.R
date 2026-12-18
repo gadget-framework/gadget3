@@ -427,7 +427,7 @@ ok_group("g3_to_tmb: Can use random parameters without resorting to include_rand
     model_fn <- g3_to_r(actions)
 
     # Test we can build / report with type = "Fun" first
-    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+    if (gadget3:::ut_test_backend("tmb")) {
         model_cpp <- g3_to_tmb(actions)
         model_tmb <- g3_tmb_adfun(model_cpp, compile_flags = c("-O0", "-g"), inner.control = list(fnscale = -1), type = "Fun")
         param_tbl <- attr(model_cpp, 'parameter_template')
@@ -438,7 +438,7 @@ ok_group("g3_to_tmb: Can use random parameters without resorting to include_rand
             tolerance = 1e6), "$report: Can build and run $report with random effects & type='Fun'")
     }
 
-    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+    if (gadget3:::ut_test_backend("tmb")) {
         model_cpp <- g3_to_tmb(actions)
         model_tmb <- g3_tmb_adfun(model_cpp, compile_flags = c("-O0", "-g"), inner.control = list(fnscale = -1))
         param_tbl <- attr(model_cpp, 'parameter_template')
@@ -1184,7 +1184,7 @@ model_cpp <- g3_to_tmb(actions, trace = FALSE)
 params.in <- attr(model_cpp, "parameter_template")
 params.in$value[names(params)] <- params
 
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+if (gadget3:::ut_test_backend("tmb")) {
     # model_cpp <- edit(model_cpp)
     w <- capture_warnings(model_tmb <- g3_tmb_adfun(model_cpp, params.in, compile_flags = c("-O0", "-g")))$warnings
     ok(length(w) > 2, "g3_tmb_adfun: Generated at least 2 warnings")
@@ -1205,7 +1205,7 @@ for (n in ls(expecteds)) {
 }
 suppressWarnings(gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in))
 ok(ut_cmp_identical(result$warnings, expected_warnings_r), "Warnings from R as expected")
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+if (gadget3:::ut_test_backend("tmb")) {
     # NB: Suppress the warnings when building the model, only look at the ones for the report
     model_tmb <- suppressWarnings(g3_tmb_adfun(model_cpp, params.in, compile_flags = c("-O0", "-g")))
     generated_warnings <- capture_warnings(model_tmb$report())$warnings

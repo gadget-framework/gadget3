@@ -13,7 +13,7 @@ actions <- list(gadget3:::g3l_test_dummy_likelihood(), g3_formula({
 fn <- g3_to_r(actions)
 ok(ut_cmp_equal(as.vector(fn()), 1001), "nll: reporting_enabled always 1 under R")
 
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+if (gadget3:::ut_test_backend("tmb")) {
     obj.fn <- g3_tmb_adfun(g3_to_tmb(actions))
     ok(ut_cmp_equal(obj.fn$fn(), 1), "nll: reporting_enabled defaults to 0")
     ok(ut_cmp_equal(obj.fn$report()$nll, 1001), "nll: $report() has enabled reporting_enabled")

@@ -14,7 +14,24 @@ g3l_test_dummy_likelihood <- function (
     return(as.list(out))
 }
 
-# Compare output of TMB & R model runs
+# Should tests compare R model runs with (backend), for a test at (test_level)?
+# G3_TEST lists the backends to compare with, separated by ":", e.g. G3_TEST="tmb:tmb2":
+# - tmb: TMB, for tests at test_level 1
+# - tmb2: TMB, for tests at test_level 2 as well, extra cases that only the full run needs
+# Unset or empty compares with nothing, so tests only run R
+ut_test_backend <- function (backend, test_level = 1) {
+    g3_test <- strsplit(Sys.getenv("G3_TEST"), ":", fixed = TRUE)[[1]]
+    g3_test <- g3_test[nzchar(g3_test)]
+    unknown <- setdiff(g3_test, c("tmb", "tmb2"))
+    if (length(unknown) > 0) stop("Unknown backends in G3_TEST: ", paste(unknown, collapse = ", "))
+
+    if (backend == "tmb") return(
+        (test_level <= 1 && any(c("tmb", "tmb2") %in% g3_test)) ||
+        (test_level <= 2 && "tmb2" %in% g3_test) )
+    stop("Unknown backend: ", backend)
+}
+
+# Compare output of TMB & R model runs, when ut_test_backend("tmb", g3_test_tmb)
 ut_tmb_r_compare2 <- function (
         model_fn,
         model_cpp,
@@ -59,10 +76,8 @@ ut_tmb_r_compare2 <- function (
             tolerance = tolerance ), msg)
     }
 
-    cur_g3_test_tmb <- as.integer(Sys.getenv('G3_TEST_TMB'))
-    if (is.na(cur_g3_test_tmb)) cur_g3_test_tmb <- 0
-    if (cur_g3_test_tmb < g3_test_tmb) {
-        writeLines(paste("# skip: not running TMB tests", cur_g3_test_tmb, " < ", g3_test_tmb))
+    if (!ut_test_backend("tmb", g3_test_tmb)) {
+        writeLines(paste0("# skip: not running TMB tests at level ", g3_test_tmb, ", G3_TEST=", Sys.getenv("G3_TEST")))
         return()
     }
     work_dir <- Sys.getenv('G3_TEST_TMB_WORK_DIR', unset = getOption('gadget3.tmb.work_dir', default = tempdir()))
