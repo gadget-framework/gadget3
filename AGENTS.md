@@ -79,7 +79,8 @@ message.
 
 * Unit tests are `tests/test-<R file>[-<topic>].R`, using `unittest` (`ok_group()`, `ok()`,
   `ut_cmp_equal()`, `ut_cmp_identical()`, `ut_cmp_error()`). Run one with
-  `make install && Rscript tests/test-foo.R`, prefixed with `G3_TEST=tmb` to include TMB.
+  `make install && Rscript tests/test-foo.R`, prefixed with e.g. `G3_TEST=rtmb:tmb` to also compare
+  against RTMB & TMB.
 * Compare R and TMB output with `gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)`:
   * `G3_TEST` lists the backends to compare with, separated by `:`. It runs when `G3_TEST`
     includes `tmb`, or `tmb2` for comparisons with `test_level = 2`: extra edge cases that only
@@ -89,13 +90,21 @@ message.
     `NB:` comment.
   * TMB needs at least one parameter with `optimise = TRUE`. In tests with no likelihood, add
     `gadget3:::g3l_test_dummy_likelihood()` to the actions.
+  * It also compares R with the same actions under RTMB (`g3_to_rtmb()`), via
+    `gadget3:::ut_rtmb_r_compare()`, when `G3_TEST` includes `rtmb`, whether or not the TMB
+    comparison runs. RTMB compares at every `test_level`, as taping is quick. Call
+    `ut_rtmb_r_compare()` directly for RTMB-specific tests, e.g. with `points` to check the tape
+    follows branches as parameters change.
 * Expected values are hand calculations in R, not values copied from the model's output. When a
   fix changes results, update the hand calculation to match the new semantics.
 * `make` targets:
   * `make test`: unit tests, R only (parallel, stops at the first failure)
+  * `make test G3_TEST=rtmb`: unit tests, also comparing against RTMB. Quick, as RTMB doesn't
+    compile anything
   * `make test G3_TEST=tmb`: unit tests, also comparing against TMB
   * `make inttest`: integration tests (including gadget2 comparisons), then vignettes with TMB
-  * `make test inttest vignettes G3_TEST=tmb:tmb2`: the full run, needed before a series is done
+  * `make test inttest vignettes G3_TEST=rtmb:tmb:tmb2`: the full run, needed before a series is
+    done
   * A failure shows as `not ok` in the output, and a passing file ends `# Looks like you passed`.
 
 ## Baselines
