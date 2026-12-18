@@ -47,7 +47,7 @@ ok_group("g3a_age:single_age", {
             c(age11=0, age12=2.5, age13=0, age14=0, age15=0)), paste0("prey_c__num length=", len_idx))
     }
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })
 
 # NB: We start at 11 to make sure we age into the right bracket

@@ -138,7 +138,7 @@ ok_group("g3l_distribution_sumofsquares", {
     }
     ok(ut_cmp_equal(as.numeric(r), expected_nll), "g3l_distribution_sumofsquares statified over length")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })
 
 ok_group("g3l_distribution:transform_fs", {
@@ -211,7 +211,7 @@ ok_group("g3l_distribution:transform_fs", {
     params <- attr(model_fn, 'parameter_template')
     r <- model_fn(params)
     do_test(r, params, "Identity matrix")
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 
     # Length vector applied for len
     ok(ut_cmp_equal(
@@ -226,7 +226,7 @@ ok_group("g3l_distribution:transform_fs", {
     params$reader1matrix[2,] <- c(0, 0.75, 0.25, 0, 0)
     r <- model_fn(params)
     do_test(r, params, "age1, age2 smeared")
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })
 
 # g3l_distribution_sumofsquaredlogratios

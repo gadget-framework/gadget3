@@ -77,7 +77,7 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
     ok(ut_cmp_equal(sum(attr(r, 'nll_adist_surveyindices_linear_adist__num')), exp_nll), "nll_..._adist__num: Matches expected")
     ok(ut_cmp_equal(as.vector(r), exp_nll * 2), "Total nll matches expected, both with and without report")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })
 
 # NB: Project 2 years beyond the end of the data, so projection steps run after all data points are collected
@@ -104,5 +104,5 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years, ", proje
     }
     ok(ut_cmp_identical(as.vector(r), as.vector(r0)), "Total nll matches project_years = 0, both with and without report")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })

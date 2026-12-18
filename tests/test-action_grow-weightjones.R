@@ -74,7 +74,7 @@ ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__wgt, c("time"))), as.vec
     NULL ))), "dstart_pred_a__wgt: Fished to extinction, remains finite")
 ok(all(r$dstart_pred_a__wgt > 0), "dstart_pred_a__wgt: No mean weights went to zero")
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, g3_test_tmb = 2)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, test_level = 2)
 
 # Length weightjones also divides by mean weight, this should also remain finite
 length_actions <- actions
@@ -99,4 +99,4 @@ ok(ut_cmp_equal(as.vector(tail(g3_array_agg(r$dend_pred_a__num, c("time")), 1)),
 ok(all(is.finite(r$dend_pred_a__wgt)), "g3a_grow_length_weightjones: dend_pred_a__wgt remains finite")
 ok(all(r$dend_pred_a__wgt > 0), "g3a_grow_length_weightjones: No mean weights went to zero")
 
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.len, g3_test_tmb = 2)
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.len, test_level = 2)

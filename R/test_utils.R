@@ -31,12 +31,12 @@ ut_test_backend <- function (backend, test_level = 1) {
     stop("Unknown backend: ", backend)
 }
 
-# Compare output of TMB & R model runs, when ut_test_backend("tmb", g3_test_tmb)
+# Compare output of TMB & R model runs, when ut_test_backend("tmb", test_level)
 ut_tmb_r_compare2 <- function (
         model_fn,
         model_cpp,
         params,
-        g3_test_tmb = 1,
+        test_level = 1,
         gdbsource = FALSE,
         test_tmb_fn = TRUE,
         test_gr = TRUE,
@@ -76,8 +76,8 @@ ut_tmb_r_compare2 <- function (
             tolerance = tolerance ), msg)
     }
 
-    if (!ut_test_backend("tmb", g3_test_tmb)) {
-        writeLines(paste0("# skip: not running TMB tests at level ", g3_test_tmb, ", G3_TEST=", Sys.getenv("G3_TEST")))
+    if (!ut_test_backend("tmb", test_level)) {
+        writeLines(paste0("# skip: not running TMB tests at level ", test_level, ", G3_TEST=", Sys.getenv("G3_TEST")))
         return()
     }
     work_dir <- Sys.getenv('G3_TEST_TMB_WORK_DIR', unset = getOption('gadget3.tmb.work_dir', default = tempdir()))

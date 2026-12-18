@@ -82,7 +82,7 @@ message.
   `make install && Rscript tests/test-foo.R`, prefixed with `G3_TEST=tmb` to include TMB.
 * Compare R and TMB output with `gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)`:
   * `G3_TEST` lists the backends to compare with, separated by `:`. It runs when `G3_TEST`
-    includes `tmb`, or `tmb2` for comparisons with `g3_test_tmb = 2`: extra edge cases that only
+    includes `tmb`, or `tmb2` for comparisons with `test_level = 2`: extra edge cases that only
     the full run needs. `gadget3:::ut_test_backend("tmb")` reads it for tests' other TMB checks.
   * It also checks the TMB gradient is finite, unless there are random effects. If a test
     deliberately sits where the gradient isn't defined, pass `test_gr = FALSE` and say why in an
