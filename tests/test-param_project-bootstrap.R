@@ -153,7 +153,7 @@ ok_group("R & TMB use the same random numbers") ###############################
 
 m <- rec_model(g3_param_project_bootstrap(block_size_f = 2L))
 params.in <- rec_params(m$cpp)
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+if (gadget3:::ut_test_backend("tmb")) {
     tmb_fn <- g3_tmb_fn(m$cpp)
 
     set.seed(4321) ; r_lvar <- as.vector(attr(m$fn(params.in), "proj_bootstrap_stst_rec__lvar"))

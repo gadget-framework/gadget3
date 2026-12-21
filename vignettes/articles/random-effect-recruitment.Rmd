@@ -1,6 +1,6 @@
 ---
 # Source vignette in R session:
-#   Sys.setenv(G3_TEST_TMB=1)
+#   Sys.setenv(G3_TEST="tmb")
 #   knitr::purl('gadget3/vignettes/random-effect-recruitment.Rmd', output="/tmp/vign.R") ; source("/tmp/vign.R", echo = T)
 title: "Random effects & projections"
 output:

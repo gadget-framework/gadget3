@@ -132,7 +132,7 @@ ok(all(is.finite(r$detail_fish__suit_comm)), "detail_fish__suit_comm: finite")
 
 
 # TODO: detail_fish_comm__cons needs fixing before this will pass
-#if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+#if (gadget3:::ut_test_backend("tmb")) {
 #    print(system.time({model_tmb <- g3_tmb_adfun(model_cpp, params)}))
 #    print(system.time(tmb_result <- model_tmb$fn()))
 #

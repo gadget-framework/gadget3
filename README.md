@@ -59,11 +59,13 @@ remotes::install_github("gadget-framework/gadget3")
 
 Tests can be run with ``R CMD check``.
 By default, tests are only run against the R backend for speed.
-To run against the TMB backend, set the ``G3_TEST_TMB`` environment variable, with one of:
+To also compare against the TMB backend, set the ``G3_TEST`` environment variable to the backends
+to compare with, separated by ``:``. ``tmb`` compares against TMB, and ``tmb2`` adds extra cases that
+only a full run needs. For example:
 
-1. ``Sys.setenv(G3_TEST_TMB = 1) ; source('tests/test-action_grow.R')``
-2. ``make``, which runs both test & integration tests with G3_TEST_TMB
-3. ``make test G3_TEST_TMB="2"``, which runs all TMB tests
+1. ``Sys.setenv(G3_TEST = "tmb") ; source('tests/test-action_grow.R')``
+2. ``make``, which runs both test & integration tests with ``G3_TEST=tmb``
+3. ``make test G3_TEST="tmb:tmb2"``, which runs all TMB tests
 
 Releases are made with:
 

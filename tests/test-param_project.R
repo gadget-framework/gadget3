@@ -135,7 +135,7 @@ rs <- list(
     attributes(model_fn(params.in)),
     attributes(model_fn(params.in)),
     attributes(model_fn(params.in)) )
-if (nzchar(Sys.getenv("G3_TEST_TMB"))) {
+if (gadget3:::ut_test_backend("tmb")) {
     param_template <- attr(model_cpp, "parameter_template")
     param_template$value[names(params.in$value)] <- params.in$value
     model_tmb <- g3_tmb_adfun(model_cpp, param_template, compile_flags = c("-O0", "-g"))

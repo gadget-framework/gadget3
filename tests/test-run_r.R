@@ -1,3 +1,4 @@
+if (!interactive()) options(warn=2, error = function() { sink(stderr()) ; traceback(3) ; q(status = 1) })
 library(unittest)
 
 library(gadget3)
@@ -8,7 +9,7 @@ ok_group('edit.g3_r - Round-trip through an editor results in working code', {
         nll <- g3_param('nll')
         return(nll)
     }))
-    model_fn_n <- edit(model_fn, editor = '/bin/true')
+    model_fn_n <- edit(model_fn, editor = function (...) NULL)
     attr(model_fn, 'srcref') <- NULL
     attr(model_fn, 'srcfile') <- NULL
     attr(model_fn_n, 'srcref') <- NULL
@@ -178,6 +179,27 @@ ok_group("g3_to_r: namespace-referenced functions", local({
     ok(ut_cmp_equal(
         model_fn(list(v = v_in)),
         dplyr::desc(v_in) ), "Called dplyr::desc to generate output")
+}))
+
+ok_group("g3_native: Functions given by name, as symbols", local({
+    by_name <- g3_native(r = quote(exp), cpp = quote(exp))
+    by_ns_name <- g3_native(r = quote(base::sqrt), cpp = quote(sqrt))
+    by_string <- g3_native(r = "log", cpp = quote(log))
+    model_fn <- g3_to_r(list(g3_formula(
+        return(c(by_name(1), by_ns_name(4), by_string(1))),
+        by_name = by_name,
+        by_ns_name = by_ns_name,
+        by_string = by_string )))
+    ok(ut_cmp_equal(model_fn(), c(exp(1), 2, 0)), "Symbol, namespaced call & string all name an R function")
+
+    ok(ut_cmp_identical(gadget3:::g3_native_name(by_name), quote(exp)), "g3_native_name(): Symbol")
+    ok(ut_cmp_identical(gadget3:::g3_native_name(by_ns_name), quote(base::sqrt)), "g3_native_name(): Namespaced call")
+    ok(ut_cmp_identical(gadget3:::g3_native_name(by_string), quote(log)), "g3_native_name(): String")
+    ok(ut_cmp_identical(gadget3:::g3_native_name(g3_native(r = function (x) x, cpp = NULL)), NULL), "g3_native_name(): Function object")
+
+    ok(ut_cmp_identical(
+        g3_eval(quote( is.nan(c(1, NaN)) ), is.nan = g3_native(r = quote(is.nan), cpp = quote(is.nan))),
+        c(FALSE, TRUE)), "g3_eval(): Native given as a symbol of the same name uses that function")
 }))
 
 ok_group('g3_param', {

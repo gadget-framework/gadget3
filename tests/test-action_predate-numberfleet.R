@@ -60,5 +60,5 @@ ok_group("g3a_predate_catchability_numberfleet", {
     ok(all(!is.nan(attr(r, 'st__num'))), "st__num: Hasn't gone NaN")
     ok(all(!is.nan(attr(r, 'st__wgt'))), "st__wgt: Hasn't gone NaN")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })

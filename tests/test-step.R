@@ -146,7 +146,7 @@ ok_group("g3_step:stock_reshape", {
         as.vector(attr(result, 'dest_nolength__num')),
         sum(11, 22, 33, 44)), "dest_nolength__num")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
 })
 
 ok_group("g3_step:stock_combine_subpop", {
@@ -191,7 +191,7 @@ ok_group("g3_step:stock_combine_subpop", {
             r$dstart_subpop_dw__num[2,,1] + r$dstart_subpop_dw__num[3,,1] ),
         r$dstart_source_dw__num[,,2] ), "dstart_source_dw__num: Has dstart_subpop_dw__num summed onto it")
 
-    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, g3_test_tmb = 2)
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, test_level = 2)
 })
 
 ok_group("g3_step:stock_ss", {

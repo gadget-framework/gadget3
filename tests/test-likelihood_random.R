@@ -63,7 +63,7 @@ ok_group('g3l_random_dnorm', {
             0)),
         tolerance = 1e-7), "nll matches both (and has been included only once)")
 
-    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+    if (gadget3:::ut_test_backend("tmb")) {
         param_template <- attr(model_cpp, "parameter_template")
         param_template$value <- params[param_template$switch]
         # Reproduce model to include any unoptimised parameters
@@ -143,7 +143,7 @@ ok_group('g3l_random_walk', {
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
 
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+if (gadget3:::ut_test_backend("tmb")) {
     # An end-to-end test, too complex to be a vignette example
     in_param <- g3_parameterized('par', by_year = TRUE, random = TRUE, value = 50)
     out_stock <- g3_stock('output', 1) |> g3s_time(year = 1990:2000)

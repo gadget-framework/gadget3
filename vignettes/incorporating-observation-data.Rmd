@@ -25,7 +25,7 @@ vignette: >
 ```{r, message=FALSE, echo=FALSE}
 library(gadget3)
 library(dplyr)
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) options(gadget3.tmb.work_dir = gadget3:::vignette_base_dir('work_dir'))
+if (gadget3:::ut_test_backend("tmb")) options(gadget3.tmb.work_dir = gadget3:::vignette_base_dir('work_dir'))
 set.seed(123)
 ```
 
@@ -212,7 +212,7 @@ g3_distribution_preview(ldist.lln.agg)
 
 gadget3 will also automatically read the aggregation attributes used by `?mfdb::mfdb_sample_count`.
 
-```{r, eval=nzchar(Sys.getenv('G3_TEST_TMB'))}
+```{r, eval=gadget3:::ut_test_backend("tmb")}
 # Import data into a temporary database
 library(mfdb)
 mdb <- mfdb(tempfile(fileext=".duckdb"))

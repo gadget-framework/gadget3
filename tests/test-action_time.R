@@ -257,7 +257,7 @@ ok_group("retro_years, project_years must have correct sense", {
     ok(cmp_warn({
         model_fn(params)
     }, 'project_years'), "project_years: Can't be negative")
-    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+    if (gadget3:::ut_test_backend("tmb")) {
         param_template <- attr(model_cpp, "parameter_template")
         param_template$value <- params[param_template$switch]
         ok(cmp_warn({
@@ -275,7 +275,7 @@ ok_group("retro_years, project_years must have correct sense", {
     ok(cmp_warn({
         result <- model_fn(params)
     }, 'retro_years'), "retro_years: Can't be negative")
-    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+    if (gadget3:::ut_test_backend("tmb")) {
         model_tmb <- g3_tmb_adfun(model_cpp, params, compile_flags = c("-O0", "-g"))
         param_template <- attr(model_cpp, "parameter_template")
         param_template$value <- params[param_template$switch]

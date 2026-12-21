@@ -21,7 +21,7 @@ vignette: >
 library(unittest)
 # Redirect ok() output to stderr
 options(unittest.output = stderr())
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) options(gadget3.tmb.work_dir = gadget3:::vignette_base_dir('work_dir'))
+if (gadget3:::ut_test_backend("tmb")) options(gadget3.tmb.work_dir = gadget3:::vignette_base_dir('work_dir'))
 
 library(gadget3)
 set.seed(123)
@@ -445,7 +445,7 @@ Finally we are ready for optimisation runs.
 ``gadgetutils::g3_iterative()`` then optimises based on iterative reweighting
 
 <div class="modelScript">
-```{r, eval=nzchar(Sys.getenv('G3_TEST_TMB'))}
+```{r, eval=gadget3:::ut_test_backend("tmb")}
 # Optimise model ################################
 obj.fn <- g3_tmb_adfun(model_code, params.in)
 
@@ -465,7 +465,7 @@ params.out <- gadgetutils::g3_iterative(getwd(),
 Once this has finished, we can view the output using ``gadgetplots::gadget_plots()``.
 
 <div class="modelScript">
-```{r, eval=nzchar(Sys.getenv('G3_TEST_TMB'))}
+```{r, eval=gadget3:::ut_test_backend("tmb")}
 # Generate detailed report ######################
 fit <- gadgetutils::g3_fit(model_code, params.out)
 gadgetplots::gadget_plots(fit, "figs", file_type = "html")
@@ -491,6 +491,6 @@ document.write(
     '</pre></div></div>');
 ```
 
-```{r, echo=FALSE, eval=nzchar(Sys.getenv('G3_TEST_TMB'))}
+```{r, echo=FALSE, eval=gadget3:::ut_test_backend("tmb")}
 gadget3:::vignette_test_output("multiple-substocks", model_code, params.out)
 ```

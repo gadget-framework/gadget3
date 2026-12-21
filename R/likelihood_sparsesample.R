@@ -59,7 +59,7 @@ g3s_sparsedata <- function(var_name, in_df, area_group = NULL) {
         name = paste(var_name, collapse = "_") ), class = c("g3_sparsedata", "g3_stock", "list"))
 }
 
-g3_sparsedata_instance <- function (stock, init_value = NA, desc = "") {
+g3_sparsedata_instance <- function (stock, init_value = NA_real_, desc = "") {
     stopifnot(inherits(stock, "g3_sparsedata"))
 
     if (length(init_value) == 1) {

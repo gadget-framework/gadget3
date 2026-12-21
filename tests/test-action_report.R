@@ -156,7 +156,7 @@ ok_group("adreport", {
     # str(result)
     # str(as.list(r), vec.len = 10000)
 
-    if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+    if (gadget3:::ut_test_backend("tmb")) {
         model_tmb <- g3_tmb_adfun(model_cpp, compile_flags = c("-O0", "-g"))
         sdrep <- TMB::sdreport(model_tmb)
         ok(ut_cmp_equal(

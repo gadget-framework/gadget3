@@ -12,7 +12,9 @@ stock_definition <- function(...) {
 }
 
 # Define an array that matches stock
-g3_stock_instance <- function (stock, init_value = NA, desc = "") {
+# NB: NA_real_ rather than NA, so the array is numeric. RTMB's "[<-" only
+#     turns numeric arrays into AD arrays when an AD value is assigned
+g3_stock_instance <- function (stock, init_value = NA_real_, desc = "") {
     if (length(stock$dim) == 0) {
         # No dimensions mean a 1-entry array
         x <- array(init_value, dim = (1))

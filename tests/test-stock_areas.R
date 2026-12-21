@@ -256,7 +256,7 @@ ok(ut_cmp_identical(
         dim = c(length = 1, area = 3),
         dimnames = list(length = "10:Inf", area = c("b", "c", "d")))), "stock_bcd__interacttotals: Summed stock_ac__num in interaction")
 
-if (nzchar(Sys.getenv('G3_TEST_TMB'))) {
+if (gadget3:::ut_test_backend("tmb")) {
     model_cpp <- g3_to_tmb(actions)
     # model_cpp <- edit(model_cpp)
     model_tmb <- g3_tmb_adfun(model_cpp, compile_flags = c("-O0", "-g"))
