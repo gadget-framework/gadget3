@@ -18,7 +18,10 @@ g3_native <- function(r, cpp, depends = c()) {
     #     unfathomable problems in to_tmb land.
     # NB: A symbol can't have attributes, so wrap it in an expression (see g3_native_name())
     out <- if (is.name(r) || is.call(r)) as.expression(r) else r
-    for (fn_name in depends) environment(out)[[fn_name]] <- g3_env[[fn_name]]  # Link dependencies for g3_eval
+    # Link dependencies for g3_eval
+    # NB: Only functions: one that names e.g. stats::dpois needs no link, and in
+    #     a package-level g3_native() would mask dpois within the package
+    for (fn_name in depends) if (is.function(g3_env[[fn_name]])) environment(out)[[fn_name]] <- g3_env[[fn_name]]
     attr(out, "g3_native_cpp") <- cpp
     # Turn depends vector into something that calls each item, to work with var_defns
     attr(out, "g3_native_depends") <- as.call(c(as.symbol("{"), lapply(depends, as.symbol)))  # }

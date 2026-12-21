@@ -166,6 +166,11 @@ g3_to_r <- function(
                 call("stop", "Incomplete model: No definition for ", var_name)
             })
 
+            if (inherits(var_val, 'g3_native')) {
+                # A native function that needs no definition here, e.g. dpois in a g3_native's depends
+                next
+            }
+
             defn <- logical(0)
             if (rlang::is_formula(var_val)) {
                 # Recurse, get definitions for formula, considering it's environment as well as the outer one

@@ -202,6 +202,21 @@ ok_group("g3_native: Functions given by name, as symbols", local({
         c(FALSE, TRUE)), "g3_eval(): Native given as a symbol of the same name uses that function")
 }))
 
+ok_group("g3_native: Depending on a native that needs no definition, e.g. dpois", local({
+    sum_dpois <- g3_native(r = function (x, lambda) sum(dpois(x, lambda)), cpp = '[](vector<Type> x, Type lambda) -> Type {
+        Type total = 0;
+        for (int i = 0; i < x.size(); i++) total += dpois(x(i), lambda);
+        return total;
+    }', depends = c("dpois"))
+    actions <- list(g3_formula(
+        return(sum_dpois(c(0, 1, 2), 2)),
+        sum_dpois = sum_dpois ))
+    model_fn <- g3_to_r(actions)
+    ok(ut_cmp_equal(model_fn(), sum(dpois(c(0, 1, 2), 2))), "g3_to_r(): Uses dpois()")
+    ok(!exists("dpois", envir = environment(model_fn), inherits = FALSE), "g3_to_r(): dpois isn't added to the model environment")
+    ok(grepl("sum_dpois", paste(g3_to_tmb(actions), collapse = "\n"), fixed = TRUE), "g3_to_tmb(): Generates, using TMB's dpois")
+}))
+
 ok_group('g3_param', {
     param <- attr(g3_to_r(list(g3a_time(2000, 2004, project_years = 0), ~{
         g3_param('a')

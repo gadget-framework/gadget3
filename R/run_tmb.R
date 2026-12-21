@@ -901,6 +901,11 @@ g3_to_tmb <- function(actions, trace = FALSE, strict = FALSE) {
                 call("stop", "Incomplete model: No definition for ", var_name)
             })
 
+            if (inherits(var_val, 'g3_native')) {
+                # A native function that needs no definition here, e.g. dpois in a g3_native's depends
+                next
+            }
+
             if (is.call(var_val)) {  # i.e. either bare-code or a formula
                 # Recurse, get definitions for formula, considering it's environment as well as the outer one
                 if (rlang::is_formula(var_val)) {
