@@ -131,7 +131,7 @@ g3a_suitability_report <- function (
       env = predprey$env,
       name_parts = c('suit', predprey$name_parts),
       name = paste0('suit_', predprey$name) ), class = c("g3_stock", "list"))
-  suitrep__report <- g3_stock_instance(suitrep, NA, desc = paste0("Suitability of ", stock$name, " for ", predstock$name))
+  suitrep__report <- g3_stock_instance(suitrep, NA_real_, desc = paste0("Suitability of ", stock$name, " for ", predstock$name))
 
   # Step to populate array
   out <- list()
