@@ -44,17 +44,18 @@ g3l_ckmr_po <- function (
     })
     for (parent_stock in parent_stocks) {
         # TODO: f_concatenate won't do what we want here, environment won't be merged, see R/action_mature.R
+        # NB: Only collect in a spawning step, i.e. multiply by 1 when the total
+        #     spawning number is positive. It's model state, so select on the tape
         step_f <- f_concatenate(list(step_f, g3_step(~{
-            if (sum(stock_with(parent_stock, parent_stock__spawningnum)) > 0) {  # i.e. currently in a spawning step. TODO: Safe? Better way?
+            g3_with(spawning := select_lt(0, sum(stock_with(parent_stock, parent_stock__spawningnum)), 1, 0),
                 stock_iterate(parent_stock, stock_intersect(modelhist, {
                     debug_trace("Collect total numbers of parents / spawned for year")
                     stock_ss(modelhist__num) <- stock_ss(modelhist__num) +
-                        stock_reshape(modelhist, stock_ss(parent_stock__num))
+                        spawning * stock_reshape(modelhist, stock_ss(parent_stock__num))
                     # TODO: We don't actually count offspring_stocks. Kinda stupid for these to be different, but should make this obvious.
                     stock_ss(modelhist__spawned) <- stock_ss(modelhist__spawned) +
-                        stock_reshape(modelhist, stock_ss(parent_stock__offspringnum))
-                }))
-            }
+                        spawning * stock_reshape(modelhist, stock_ss(parent_stock__offspringnum))
+                })))
         })))
     }
     out[[step_id(g3_action_order$spawn, 'g3l_tagging', nll_name, 1)]] <- step_f
