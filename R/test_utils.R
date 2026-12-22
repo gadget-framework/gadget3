@@ -162,14 +162,17 @@ ut_tmb_r_compare2 <- function (
 
 # Compare g3_to_r() model (model_fn) with the same actions run through
 # g3_to_rtmb() & g3_tmb_adfun(): nll, reports & a finite gradient at
-# (params), and nll at each of (points), lists of parameter values to set.
+# (params), and nll & taped reports at each of (points), lists of parameter
+# values to set.
 # (optimise) names parameters to also estimate, so AD values reach more of
 # the model. Give (model_rtmb) if the test changes model data in
 # environment(model_fn), and needs to do the same for RTMB. (test_gr) &
 # (skip_re) are as ut_tmb_r_compare2(), which also calls this. Only when
 # G3_TEST includes rtmb.
 # NB: The RTMB objective is taped at (params), so (points) check that it
-#     follows branches (e.g. empty length groups) when parameters change
+#     follows branches (e.g. empty length groups) when parameters change.
+#     Reports are compared both from obj$report(), and from a tape of reports
+#     (see rtmb_report_tape())
 ut_rtmb_r_compare <- function (
         model_fn,
         params,
@@ -228,14 +231,47 @@ ut_rtmb_r_compare <- function (
             tolerance = tolerance ), paste0("RTMB and R match: ", n))
     }
 
+    # NB: obj$report() runs the model again on plain numbers, and a report
+    #     that doesn't feed into nll isn't on the objective's tape, so neither
+    #     shows a report that's wrong while taping (e.g. an AD value that lost
+    #     its class). Compare reports from a tape of them too, as g3_tmb_fn() uses
+    # NB: Draw from the same RNG state as each R run. Draws that can't be made
+    #     again on a tape are made when taping, so need a tape for each run
+    report_tape <- rtmb_report_tape(model_rtmb, params)
+    taped_reports <- function (p) {
+        rng_restore()
+        if (!report_tape$fixed_draws) return(report_tape$eval(p))
+        rtmb_report_tape(model_rtmb, p, redrawable = FALSE)$eval(p)
+    }
+    for (n in report_tape$lost) {
+        unittest::ok(FALSE, paste0("RTMB taped and R match: ", n, ": AD value lost its class while taping"))
+    }
+    report_names <- as.character(setdiff(names(attributes(r_result)), report_tape$lost))
+    if (!is.null(skip_re)) report_names <- report_names[!grepl(skip_re, report_names)]
+    reports <- function (r) lapply(structure(report_names, names = report_names), function (n) dearray(r[[n]]))
+
+    taped <- reports(taped_reports(params))
+    r_rep <- reports(attributes(r_result))
+    for (n in report_names) {
+        unittest::ok(unittest::ut_cmp_equal(
+            taped[[n]],
+            r_rep[[n]],
+            tolerance = tolerance ), paste0("RTMB taped and R match: ", n))
+    }
+
     for (i in seq_along(points)) {
         p <- params
         p$value[names(points[[i]])] <- points[[i]]
         rng_restore()
+        r_p <- model_fn(p)
         unittest::ok(unittest::ut_cmp_equal(
             obj$fn(g3_tmb_par(p, include_random = FALSE)),
-            as.vector(model_fn(p)),
+            as.vector(r_p),
             tolerance = tolerance ), paste0("RTMB and R nll match at point ", i))
+        if (length(report_names) > 0) unittest::ok(unittest::ut_cmp_equal(
+            reports(taped_reports(p)),
+            reports(attributes(r_p)),
+            tolerance = tolerance ), paste0("RTMB taped and R reports match at point ", i))
     }
     return(invisible(obj))
 }

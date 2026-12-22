@@ -328,6 +328,8 @@ report_step <- function (var_name, steps, initial_val) {
     out <- ~{}
     for (i in seq(steps - 1, 0, by = -1)) {
         step_var_name <- paste0("step", i, "_", var_name)
+        # NB: Numeric, so assigning AD values into it under RTMB makes it AD (see 5dc63559)
+        storage.mode(initial_val) <- "double"
         assign(step_var_name, initial_val)
         out <- gadget3:::f_optimize(gadget3:::f_substitute(~if (cur_time == i) {
             comment(report_comment)
