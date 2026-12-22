@@ -11,6 +11,7 @@
 \alias{g3_matrix_vec}
 \alias{lgamma_vec}
 \alias{logspace_add}
+\alias{mean}
 \alias{normalize_vec}
 \alias{nvl}
 \alias{print_array}
@@ -80,9 +81,20 @@
 
 \section{lgamma_vec}{Vector equivalent of \code{\link{lgamma}}}
 
+\section{is.nan / is.finite}{
+  \code{\link{is.nan}} and \code{\link{is.finite}}.
+  In \code{\link{g3_to_rtmb}} models, the answer for AD values is decided when the model is taped,
+  as it is with TMB.
+}
+
 \section{logspace_add}{
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
   In \code{\link{g3_to_rtmb}} models, RTMB's \code{logspace_add}.
+}
+
+\section{mean}{
+  \code{\link{mean}}.
+  In \code{\link{g3_to_rtmb}} models, \code{sum(x) / length(x)}, as RTMB's \code{mean} isn't AD-aware.
 }
 
 \section{normalize_vec}{

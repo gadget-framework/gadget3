@@ -78,6 +78,8 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years), {
     ok(ut_cmp_equal(as.vector(r), exp_nll * 2), "Total nll matches expected, both with and without report")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
+    # NB: Estimate M, so model numbers are AD values in regression_linear(), with NaN for years not reached
+    gadget3:::ut_rtmb_r_compare(model_fn, params, optimise = paste0("prey_a.M.", 1:5))
 })
 
 # NB: Project 2 years beyond the end of the data, so projection steps run after all data points are collected
@@ -105,4 +107,6 @@ for (retro_years in 0:3) ok_group(paste0("retro_years = ", retro_years, ", proje
     ok(ut_cmp_identical(as.vector(r), as.vector(r0)), "Total nll matches project_years = 0, both with and without report")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params, test_level = 2)
+    # NB: Estimate M, so model numbers are AD values in regression_linear(), with NaN for years not reached
+    gadget3:::ut_rtmb_r_compare(model_fn, params, optimise = paste0("prey_a.M.", 1:5))
 })

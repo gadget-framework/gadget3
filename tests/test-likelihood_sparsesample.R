@@ -291,6 +291,8 @@ for (n in grep("^hist_nll_", names(r), value = TRUE)) {
         as.vector(r[[gsub("^hist_", "", n)]])), paste0(n, ": _detail reports match last column of our history") )
 }
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+# NB: Estimate the selectivity, so model_mean reaching the sumofsquares native is AD
+gadget3:::ut_rtmb_r_compare(model_fn, params, optimise = c("stst.fl_surv.alpha", "stst.fl_surv.l50"))
 
 ok_group("retro_years / project_years: Projected rows are reported, but not part of the nll") ######
 # NB: Project 2 years beyond the end of the model
