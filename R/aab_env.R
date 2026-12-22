@@ -16,10 +16,13 @@ g3_env$lgamma_vec <- g3_native(r = quote(lgamma), cpp = '
 ')
 
 # Add R definition for TMB-native logspace_add
+# NB: pmax() / pmin() compare their arguments, which RTMB won't do for AD
+#     values, so use RTMB's logspace_add (an atomic, as TMB's is)
 g3_env$logspace_add <- g3_native(r = function(a,b) {
     # https://github.com/kaskr/adcomp/issues/7#issuecomment-642559660
     pmax(a, b) + log1p(exp(pmin(a,b) - pmax(a, b)))
-}, cpp = list(quote(logspace_add), "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
+}, cpp = list(quote(logspace_add), "Type", "Type"),  # TMB-native, but arguments have to be cast to Type
+rtmb = quote(logspace_add))
 
 # NB: We have to have avoid_zero in our namespace so CMD check doesn't complain about it's use
 #     in surveyindices_linreg(). Maybe g3_env should just go away and use the package
@@ -183,10 +186,16 @@ vector<T> __fn__(vector<T> orig_vec, vector<T> orig_amount, vector<T> new_vec, v
 # (if_lt) where (x) < (threshold), otherwise (otherwise), with the comparison
 # on the tape, so the choice follows (x) as parameters change, e.g. which
 # quota applies at the current biomass
-# NB: TMB evaluates both branches of a CondExp, so neither branch should be
-#     NaN or Inf
+# NB: TMB evaluates both branches of a CondExp, and RTMB's version multiplies
+#     by the comparison (0/1), so neither branch should be NaN or Inf
 g3_env$select_lt <- g3_native(r = function (x, threshold, if_lt, otherwise) {
     if (x < threshold) if_lt else otherwise
+}, rtmb = function (x, threshold, if_lt, otherwise) {
+    lt <- x < threshold
+    if (!inherits(lt, "advector")) return(if (lt) if_lt else otherwise)
+    # NB: RTMB's ifelse() needs a plain test, so select with the comparison on
+    #     the tape (0/1). This relies on TapeConfig(comparison = "tape")
+    lt * if_lt + (1 - lt) * otherwise
 }, cpp = '[](Type x, Type threshold, Type if_lt, Type otherwise) -> Type {
     return CppAD::CondExpLt(x, threshold, if_lt, otherwise);
 }')

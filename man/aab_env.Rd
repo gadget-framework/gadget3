@@ -82,6 +82,7 @@
 
 \section{logspace_add}{
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
+  In \code{\link{g3_to_rtmb}} models, RTMB's \code{logspace_add}.
 }
 
 \section{normalize_vec}{
@@ -105,7 +106,7 @@
 \section{select_lt}{
   \code{select_lt(x, threshold, if_lt, otherwise)} is \var{if_lt} where \var{x} < \var{threshold},
   otherwise \var{otherwise}, with the comparison on the tape, so the choice follows \var{x} as parameters change.
-  In R, \code{if (x < threshold) if_lt else otherwise}. TMB evaluates both branches,
+  In R, \code{if (x < threshold) if_lt else otherwise}. TMB and RTMB evaluate both branches,
   so neither should be NaN or Inf.
 }
 

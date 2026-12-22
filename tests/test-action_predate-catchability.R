@@ -152,6 +152,9 @@ ok_group("g3a_predate_catchability_quotafleet: Quota follows biomass across thre
     ok(length(unique(round(vapply(c(2, 5, 10), nll_at, numeric(1)), 6))) == 3, "R gives a different nll in each tier")
 
     # NB: Taped in the low tier, evaluated in the others
+    gadget3:::ut_rtmb_r_compare(model_fn, params, points = list(
+        list(init.scalar = 5),
+        list(init.scalar = 10) ))
     if (gadget3:::ut_test_backend("tmb")) {
         obj <- g3_tmb_adfun(model_cpp, params, silent = TRUE)
         for (s in c(5, 10)) {
