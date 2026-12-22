@@ -4,7 +4,7 @@ g3l_ckmr_po <- function (
         parent_stocks,
         offspring_stocks,
         weight = g3_parameterized(paste0(nll_name, "_weight"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood) {
     stopifnot(is.character(nll_name))
     stopifnot(is.list(parent_stocks) && all(sapply(parent_stocks, g3_is_stock)))

@@ -149,7 +149,7 @@ g3l_sparsesample <- function (
             function_f_name,
             nll_name,
             "weight",
-            sep = "_"), optimise = FALSE, value = 1),
+            sep = "_"), optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood ) {
     stopifnot(is.list(stocks) && all(sapply(stocks, g3_is_stock)))
     stopifnot(is.list(predstocks) && all(sapply(predstocks, g3_is_stock)))

@@ -444,7 +444,7 @@ g3_param_project <- function (
         by_stock = FALSE,
         weight = g3_parameterized(
             paste("proj", project_fs$name, param_name, "weight", sep = "_"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         scale = 1,
         offset = 0,
         random = TRUE ) {

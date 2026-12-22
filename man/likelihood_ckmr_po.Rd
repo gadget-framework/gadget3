@@ -14,7 +14,7 @@ g3l_ckmr_po(
         parent_stocks,
         offspring_stocks,
         weight = g3_parameterized(paste0(nll_name, "_weight"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood)
 }
 

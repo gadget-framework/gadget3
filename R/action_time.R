@@ -20,8 +20,8 @@ g3a_time <- function(
         end_year,
         step_lengths = c(12),
         final_year_steps = quote( length(step_lengths) ),
-        project_years = g3_parameterized("project_years", value = 0, optimise = FALSE),
-        retro_years = g3_parameterized("retro_years", value = 0, optimise = FALSE),
+        project_years = g3_parameterized("project_years", value = 0L, type = "FLAG", optimise = FALSE),
+        retro_years = g3_parameterized("retro_years", value = 0L, type = "FLAG", optimise = FALSE),
         run_at = g3_action_order$initial,
         run_stop_at = g3_action_order$time) {
     if (inherits(step_lengths, "mfdb_group")) step_lengths <- vapply(step_lengths, length, numeric(1))
