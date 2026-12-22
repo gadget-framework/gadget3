@@ -341,6 +341,38 @@ ok_group("logspace_add / dif_pmax: AD values, so no pmax() / pmin()", {
         list(v = c(1, 1, 1), lim = 1) ))
 })
 
+ok_group("ratio_add_pop / g3a_grow_apply: Empty cells follow parameters", {
+    actions <- list(g3_formula(
+        {
+            a <- g3_param('a', value = 1, optimise = TRUE)
+            b <- g3_param('b', value = 1, optimise = TRUE)
+            # Cell 2 always empty, cell 1 empty when a & b are 0, cell 3 when a is 0
+            rap <- ratio_add_pop(c(1, 2, 3), a * c(1, 0, 1), c(4, 5, 6), b * c(1, 0, 0))
+            # Length group 1 empty when g is 0, nothing ever grows into 2
+            gm <- array(c(g3_param('g', value = 0.5, optimise = TRUE), 0, 0,  0, 0, 0,  1 - g3_param('g', value = 0.5, optimise = TRUE), 1, 1), dim = c(3, 3))
+            gapply <- g3a_grow_apply(gm, array(1, dim = c(3, 3)), c(10, 20, 30) * a, c(100, 200, 300))
+            REPORT(rap)
+            REPORT(gapply)
+            nll <- nll + sum(rap) + sum(gapply) + a^2 + b^2
+            return(nll)
+        },
+        g3a_grow_apply = gadget3:::g3a_grow_apply,
+        nll = 0.0, a = 0.0, b = 0.0, rap = c(0, 0, 0), gm = array(0, dim = c(3, 3)), gapply = array(0, dim = c(3, 2)) ))
+    model_fn <- g3_to_r(actions)
+    params <- attr(g3_to_rtmb(actions), 'parameter_template')
+
+    r <- attributes(model_fn(within(params, value[c('a', 'b', 'g')] <- list(0, 0, 0))))
+    ok(ut_cmp_equal(r$rap, c(1, 2, 3)), "R: all cells empty, keep orig_vec")
+    ok(ut_cmp_equal(r$gapply[, 2], c(100, 200, 300)), "R: all length groups empty, keep input_wgt")
+
+    # NB: Taped at a = b = g = 1, then evaluated with each empty in turn
+    gadget3:::ut_rtmb_r_compare(model_fn, params, points = list(
+        list(a = 0, b = 1, g = 0.5),
+        list(a = 0, b = 0, g = 0.5),
+        list(a = 1, b = 1, g = 0),
+        list(a = 0, b = 0, g = 0) ))
+})
+
 ok_group("g3_tmb_adfun(g3_to_rtmb()): Errors", {
     actions <- list(g3_formula(
         return(nll + g3_param('x', value = 1)),

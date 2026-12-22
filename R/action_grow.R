@@ -321,11 +321,16 @@ g3a_grow_apply <- g3_native(r = function (growth.matrix, wgt.matrix, input_num, 
     wgt.matrix <- growth.matrix * (wgt.matrix + input_wgt)
 
     # Sum together all length group brackets for both length & weight
-    growth.matrix.sum <- colSums(growth.matrix)
-    wgt.out <- colSums(wgt.matrix) / avoid_zero(growth.matrix.sum)
+    # NB: As matrix products, since RTMB's colSums() is apply(), which calls
+    #     sum() for each column. This was a third of taping time
+    ones <- rep(1, na)
+    growth.matrix.sum <- as.vector(ones %*% growth.matrix)
+    wgt.out <- as.vector(ones %*% wgt.matrix) / avoid_zero(growth.matrix.sum)
     # Length groups nothing grew into keep their previous mean weight, rather than becoming 0
-    empty <- which(growth.matrix.sum == 0)
-    wgt.out[empty] <- input_wgt[empty]
+    # NB: Which are empty depends on parameters, so select with the comparison
+    #     on the tape (0/1). This relies on TapeConfig(comparison = "tape")
+    empty <- growth.matrix.sum == 0
+    wgt.out <- empty * input_wgt + (1 - empty) * wgt.out
     return(array(c(
         growth.matrix.sum,
         wgt.out ), dim = c(na, 2)))

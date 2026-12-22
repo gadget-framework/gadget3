@@ -105,6 +105,8 @@ ok_group("g3a_grow_impl_bbinom", {
         dim = c(length = 6, delta = 5)), tolerance = 1e-5), "Matches baseline")
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+    # NB: Estimate wbeta, so weightsimple's g3a_grow_vec_rotate() gets AD values
+    gadget3:::ut_rtmb_r_compare(model_fn, params, optimise = "wbeta")
 
     # Try comparing with a few different inputs
     for (x in 1:10) ok_group("g3a_grow_impl_bbinom random params", {
@@ -152,6 +154,20 @@ ok_group("g3a_grow_matrix_len", {
         ok(ut_cmp_equal(g3a_grow_matrix_len(delta_l), loop_matrix_len(delta_l), tolerance = 0),
             paste(dims[[1]], "length groups,", dims[[2]], "deltas: Same as looping over length groups"))
     }
+
+    # Under RTMB, with the deltas as AD values
+    actions <- list(g3_formula(
+        {
+            gm <- g3a_grow_matrix_len(array(g3_param_vector('dl', value = dl_start, optimise = TRUE), dim = c(5, 3)))
+            REPORT(gm)
+            nll <- nll + sum(gm * seq_len(25))
+            return(nll)
+        },
+        g3a_grow_matrix_len = g3a_grow_matrix_len,
+        dl_start = runif(15),
+        nll = 0.0, gm = array(0, dim = c(5, 5)) ))
+    gadget3:::ut_rtmb_r_compare(g3_to_r(actions), attr(g3_to_r(actions), 'parameter_template'), points = list(
+        list(dl = runif(15)) ))
 })
 
 ok_group("g3a_grow_matrix_wgt", {
@@ -186,6 +202,20 @@ ok_group("g3a_grow_matrix_wgt", {
         ok(ut_cmp_equal(g3a_grow_matrix_wgt(delta_w), loop_matrix_wgt(delta_w), tolerance = 0),
             paste(dims[[1]], "length groups,", dims[[2]], "deltas: Same as looping over length groups"))
     }
+
+    # Under RTMB, with the deltas as AD values
+    actions <- list(g3_formula(
+        {
+            wm <- g3a_grow_matrix_wgt(array(g3_param_vector('dw', value = dw_start, optimise = TRUE), dim = c(5, 3)))
+            REPORT(wm)
+            nll <- nll + sum(wm * seq_len(25))
+            return(nll)
+        },
+        g3a_grow_matrix_wgt = g3a_grow_matrix_wgt,
+        dw_start = runif(15),
+        nll = 0.0, wm = array(0, dim = c(5, 5)) ))
+    gadget3:::ut_rtmb_r_compare(g3_to_r(actions), attr(g3_to_r(actions), 'parameter_template'), points = list(
+        list(dw = runif(15)) ))
 })
 
 ok_group("g3a_growmature", {
