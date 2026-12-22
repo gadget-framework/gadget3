@@ -189,17 +189,10 @@ summary(TMB::sdreport(obj.rndnlm))
 
 Given a parameterised model, projections can be performed by varying the ``project_years`` parameter.
 Whilst you can use the objective function above for this, it's simpler to do so with a function designed for single runs,
-produced either by ``g3_tmb_fn`` or ``g3_tmb_r``. We will use the latter here:
+produced by ``g3_tmb_fn()``, which works with either backend:
 
 ```{r, single-run-function}
-fn <- if (backend == "rtmb") {
-    # NB: There's no g3_tmb_fn() for RTMB, and RTMB's REPORT() only works inside MakeADFun(),
-    #     so use the same actions as a plain R model, returning its reports
-    r_model <- g3_to_r(full_actions)
-    function (params) attributes(r_model(params))
-} else {
-    g3_tmb_fn(model_cpp)
-}
+fn <- g3_tmb_fn(model_cpp)
 ```
 
 The resulting ``fn`` function then accepts parameter tables, which we can modify to project into the future.
