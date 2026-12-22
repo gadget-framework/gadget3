@@ -66,11 +66,10 @@ ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__num, c("time"))), as.vec
     `2005-01` = 0, `2005-02` = 0,
     NULL ))), "dstart_pred_a__num: Fished to extinction, remains finite")
 ok(ut_cmp_equal(as.vector(g3_array_agg(r$dstart_pred_a__wgt, c("time"))), as.vector(c(
-    # NB: Empty cells keep their mean weight, so the total doesn't go to 0 with numbers
-    `2000-01` = 44000, `2000-02` = 44000, `2001-01` = 39982.1098369,
-    `2001-02` = 8342.68386629, `2002-01` = 7299.04543376, `2002-02` = 7276.4443866,
-    `2003-01` = 10914.6539721, `2003-02` = 10914.6537917, `2004-01` = 14552.8717018,
-    `2004-02` = 14552.8717014, `2005-01` = 18191.0896268, `2005-02` = 18191.0896268,
+    # NB: Empty cells keep their mean weight, and near-empty cells aren't shrunk, so mean weights don't change with numbers
+    `2000-01` = 44000, `2000-02` = 44000, `2001-01` = 44000, `2001-02` = 44000,
+    `2002-01` = 44000, `2002-02` = 44000, `2003-01` = 44000, `2003-02` = 44000,
+    `2004-01` = 44000, `2004-02` = 44000, `2005-01` = 44000, `2005-02` = 44000,
     NULL ))), "dstart_pred_a__wgt: Fished to extinction, remains finite")
 ok(all(r$dstart_pred_a__wgt > 0), "dstart_pred_a__wgt: No mean weights went to zero")
 

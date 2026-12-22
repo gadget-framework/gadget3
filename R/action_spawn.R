@@ -143,7 +143,7 @@ g3a_spawn <- function(
                 stock_ss(stock__offspringnum) <- 0
             })
             g3_with(r := recruitment_r_f,
-                stock_with(stock, stock__offspringnum <- r * stock__offspringnum / avoid_zero(sum(stock__offspringnum))))
+                stock_with(stock, stock__offspringnum <- r * stock__offspringnum / avoid_zero_div(sum(stock__offspringnum))))
         })
 
         stock_iterate(stock, if (run_f) {
@@ -196,13 +196,16 @@ g3a_spawn <- function(
             # sum(*__spawnednum) is roughly equivalent to Spawner::Storage
             # Spawner::Storage spawns into a union of output stocks first, we spawn directly to output stocks
             stock_iterate(stock, if (run_f && renew_into_f && output_stock_cond) {
-                stock_ss(stock__spawnednum) <- exp(-(((stock__midlen - mean_f) * (1 / stddev_f)) ** 2) * 0.5)
+                # NB: avoid_zero(stddev_f), as with g3a_renewal_len_dnorm(), so stddev_f = 0 doesn't give NaN
+                stock_ss(stock__spawnednum) <- exp(-(((stock__midlen - mean_f) * (1 / avoid_zero(stddev_f))) ** 2) * 0.5)
             })
             extension_point
             debug_trace("Scale total spawned stock by total to spawn in cycle")
             # __offspringnum eqivalent to calcRecruitNumber()
+            # NB: normalize_vec(), as with g3a_renewal_len_dnorm(). Its avoid_zero() floor means a
+            #     distribution mostly outside the stock's length range is (mostly) dropped
             stock_with(parent_stock, stock_with(stock,
-                stock__spawnednum <- (stock__spawnednum / avoid_zero(sum(stock__spawnednum))) * sum(parent_stock__offspringnum) * output_ratio))
+                stock__spawnednum <- normalize_vec(stock__spawnednum) * sum(parent_stock__offspringnum) * output_ratio))
             stock_iterate(stock, if (run_f && renew_into_f && output_stock_cond) {
                 stock_ss(stock__spawnedwgt) <- (alpha_f) * stock__midlen ** (beta_f)
                 stock_combine_subpop(stock_ss(stock__num), stock_ss(stock__spawnednum))
