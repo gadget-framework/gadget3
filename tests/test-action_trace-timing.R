@@ -80,6 +80,9 @@ timings_ok <- function (tt, backend) {
         tt[,"total"] / 22,
         tt[,"mean"]), paste0(backend, " trace_timings: total & mean match"))
 }
+if (gadget3:::ut_test_backend("rtmb") && requireNamespace("RTMB", quietly = TRUE)) {
+    timings_ok(g3_tmb_adfun(g3_to_rtmb(full_actions), params.in, silent = TRUE)$report()$trace_timings, "RTMB")
+}
 if (gadget3:::ut_test_backend("tmb")) {
     timings_ok(g3_tmb_adfun(model_cpp, params.in, silent = TRUE)$report()$trace_timings, "TMB")
 }
