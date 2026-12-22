@@ -173,7 +173,7 @@ ok_group("from_year_f / to_year_f mode", local({ ##############################
             g3a_spawn_recruitment_hockeystick(
                 r0 = g3_param_project(
                     "rec",
-                    g3_param_project_logar1(from_year_f = g3_parameterized("pool_from", value = 1992L, optimise = FALSE)),
+                    g3_param_project_logar1(from_year_f = g3_parameterized("pool_from", value = 1992L, type = "FLAG", optimise = FALSE)),
                     random = FALSE,
                     scale = "rec.scalar",
                     by_stock = stocks_st,

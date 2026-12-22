@@ -55,8 +55,8 @@ actions <- list(
     g3a_time(
         2000, 2004,
         step_lengths = c(6,6),
-        final_year_steps = ~g3_param('final_year_steps', value = 2),
-        project_years = ~g3_param('projectyears', value = 0)),
+        final_year_steps = ~g3_param('final_year_steps', value = 2L, type = "FLAG"),
+        project_years = ~g3_param('projectyears', value = 0L, type = "FLAG")),
     # NB: Only required for testing
     gadget3:::g3l_test_dummy_likelihood(),
     list(

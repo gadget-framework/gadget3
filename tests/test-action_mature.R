@@ -82,7 +82,7 @@ ok_group('g3a_mature', {
             ~g3_param_vector("maturity", value = rep(0, 4)),
             list(stock_mat1, stock_mat2),
             output_ratios = list(~g3_param("ratio_mat1"), ~g3_param("ratio_mat2")),
-            run_f = ~g3_param("run_f") == 1),
+            run_f = ~g3_param("run_f", type = "FLAG") == 1),
         # NB: Only required for testing
         gadget3:::g3l_test_dummy_likelihood(),
         list(

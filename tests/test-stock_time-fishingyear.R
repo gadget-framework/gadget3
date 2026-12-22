@@ -18,7 +18,7 @@ fishingyear_test <- function (
             start_year,
             end_year,
             step_lengths = rep(12/steps, steps),
-            project_years = g3_parameterized("project_years", value = project_years, optimise = FALSE) ),
+            project_years = g3_parameterized("project_years", value = as.integer(project_years), type = "FLAG", optimise = FALSE) ),
         list("005" = gadget3:::g3_step(g3_formula(
             stock_iterate(st, {
                 calendar[[1]] <- st__fishingyear_idx - g3_idx(1) + 1L  # NB: Cancel out g3_idx
