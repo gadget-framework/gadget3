@@ -93,19 +93,41 @@ ling_imm <- g3_stock(c(species = 'ling', 'imm'), seq(20, 156, 4)) \%>\% g3s_age(
 actions <- list(
     g3a_time(2000, 2004),
     g3a_initialconditions_normalparam(ling_imm),
-    g3a_naturalmortality(ling_imm),
+    # A single M for the stock, rather than one per age
+    g3a_naturalmortality(ling_imm,
+        g3a_naturalmortality_exp(g3_parameterized('M', by_stock = TRUE))),
+    g3a_age(ling_imm),
+    # Compare total abundance to a survey index declining at 0.3 per year
+    g3l_abundancedistribution(
+        'abundance',
+        data.frame(year = 2000:2004, number = 1e5 * exp(-0.3 * 0:4)),
+        stocks = list(ling_imm),
+        function_f = g3l_distribution_surveyindices_log(beta = 1)),
     NULL)
-fn <- g3_to_rtmb(actions)
 
-# The parameter template is a data.frame, as with g3_to_tmb()
-params <- attr(fn, 'parameter_template')
-head(params)
+if (requireNamespace("RTMB", quietly = TRUE)) {
+  fn <- g3_to_rtmb(actions)
 
-\dontrun{
-# Make an RTMB objective function, and optimise it
-params$value[['ling_imm.M']] <- 0.15
-obj <- g3_tmb_adfun(fn, params, silent = TRUE)
-fit <- nlminb(obj$par, obj$fn, obj$gr)
-g3_tmb_relist(params, fit$par)
+  # The parameter template is a data.frame, as with g3_to_tmb()
+  attr(fn, 'parameter_template') |>
+      g3_init_val("ling_imm.Linf", 160) |>
+      g3_init_val("ling_imm.K", 0.09) |>
+      g3_init_val("ling_imm.init.sd", 20) |>
+      g3_init_val("ling_imm.init.#", 1) |>
+      g3_init_val("ling_imm.init.scalar", 1e4) |>
+      g3_init_val("ling_imm.walpha", 2.275e-06) |>
+      g3_init_val("ling_imm.wbeta", 3.2020) |>
+      g3_init_val("ling_imm.M", 0.15, optimise = TRUE) |>
+      identity() -> params
+
+  # A single run, using values in the table
+  nll <- fn(params)
+
+  # Make an RTMB objective function, and optimise it
+  obj <- g3_tmb_adfun(fn, params, silent = TRUE)
+  fit <- optim(obj$par, obj$fn, obj$gr, method = "BFGS")
+
+  # Go back to a list of parameters, ling_imm.M should be ~0.3
+  g3_tmb_relist(params, fit$par)[['ling_imm.M']]
 }
 }
