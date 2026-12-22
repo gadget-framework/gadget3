@@ -1,10 +1,13 @@
+# Column j is (vec) from element j, for 0..maxlengthgrouplen increases (a),
+# with overflowed entries capped at the final one, as C++ does
+# NB: One indexing, rather than vapply(), which can't hold RTMB's AD values
 g3a_grow_vec_rotate <- g3_native(r = function (vec, a) {
-    out <- vapply(
-        seq_len(a),  # 0..maxlengthgrouplen increases
-        function (i) vec[i:(i+length(vec) - 1)],
-        numeric(length(vec)))
-    out[is.na(out)] <- vec[length(vec)]  # Overflowed entries should be capped at the final one
-	    out
+    idx <- outer(seq_along(vec), seq_len(a) - 1L, "+")
+    idx[idx > length(vec)] <- length(vec)
+    out <- vec[as.vector(idx)]
+    # NB: A scalar vec gives a plain vector
+    if (length(vec) > 1) dim(out) <- dim(idx)
+    out
 }, cpp = '
 template<typename T, TYPE_IS_SCALAR(T)>
 array<T> __fn__(T vec, int a) {
