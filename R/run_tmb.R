@@ -1157,7 +1157,7 @@ g3_tmb_adfun <- function(
         if (!missing(compile_args)) stop("compile_args is only for g3_to_tmb() models, not g3_to_rtmb()")
         if (identical(list(...)[["type"]], "Fun")) stop(
             "RTMB has no objective without derivatives (type = \"Fun\"). ",
-            "For single model runs, use g3_to_r() with the same actions")
+            "For repeated model runs, use g3_tmb_fn(), for a single run g3_to_r() with the same actions")
         return(adfun_rtmb(cpp_code, parameters, ...))
     }
     if (inherits(cpp_code, "g3_cpp")) return(adfun_tmb(
@@ -1340,6 +1340,11 @@ g3_tmb_fn <- function (
         cpp_code,
         def.parameters = attr(cpp_code, 'parameter_template'),
         ... ) {
+    if (inherits(cpp_code, "g3_rtmb")) {
+        if (...length() > 0) stop("Only def.parameters is used with g3_to_rtmb() models")
+        return(fn_rtmb(cpp_code, def.parameters))
+    }
+
     # Pretend we're optimising everything, so all parameters can be adjusted. There is no tape to worry about.
     def.parameters$optimise <- TRUE
     def.parameters$random <- FALSE

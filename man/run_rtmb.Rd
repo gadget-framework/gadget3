@@ -57,8 +57,9 @@ g3_to_rtmb(
   \itemize{
     \item Where a \code{\link{g3_native}} function has an \var{rtmb} version, that is used instead of the R version
     \item It sets \code{RTMB::TapeConfig(comparison = "tape")} while running, so comparisons of AD values are recorded on the tape, and restores the previous configuration afterwards
-    \item \code{\link{REPORT}} and \code{\link{ADREPORT}} use RTMB's versions.
-      These only record anything inside \code{RTMB::MakeADFun}, so use a \code{\link{g3_to_r}} model to get reports in R
+    \item \code{\link{REPORT}} and \code{\link{ADREPORT}} report through RTMB's versions.
+      These only record anything inside \code{RTMB::MakeADFun}, so use \code{\link{g3_tmb_fn}},
+      or a \code{\link{g3_to_r}} model for a single run, to get reports in R
     \item The function finds RTMB's versions of functions such as \code{dnorm()}, as if \code{library(RTMB)} was attached
     \item Assigning an AD value into a numeric vector with \code{[[<-} makes the vector an AD vector, as RTMB's \code{[<-} does
     \item \code{if}, \code{&&} and \code{||} stop on an AD value, naming it. Under RTMB, base \code{if} takes the TRUE

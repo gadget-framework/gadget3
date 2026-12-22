@@ -43,11 +43,23 @@ g3_env$mean <- g3_native(r = quote(mean), cpp = quote(mean), rtmb = function (x)
 # rnorm() / runif(), which models use to draw e.g. projected values. In R & TMB,
 # their usual functions
 # NB: RTMB's rnorm() can't take AD values for mean & sd, so scale standard
-#     normals, which gives the same values as rnorm(n, mean, sd)
+#     normals, which gives the same values as rnorm(n, mean, sd). A tape of
+#     reports draws them with DataEval(), so each evaluation after
+#     force.update() can draw again (see rtmb_report_tape())
 g3_env$rnorm <- g3_native(r = quote(rnorm), cpp = quote(rnorm), rtmb = function (n, mean = 0, sd = 1) {
-    mean + sd * stats::rnorm(n)
+    z <- if (is.null(rtmb_reports) || !rtmb_reports$redrawable || n == 0) {
+        stats::rnorm(n)
+    } else {
+        RTMB::DataEval(function () stats::rnorm(n))
+    }
+    mean + sd * z
 })
-g3_env$runif <- g3_native(r = quote(runif), cpp = quote(runif))
+# NB: A uniform draw decides e.g. which years bootstrap projections copy, so a
+#     tape can't draw it again. A tape of reports notes it was made
+g3_env$runif <- g3_native(r = quote(runif), cpp = quote(runif), rtmb = function (n, min = 0, max = 1) {
+    if (!is.null(rtmb_reports)) rtmb_reports$fixed_draws <- TRUE
+    stats::runif(n, min, max)
+})
 
 # Add R definition for TMB-native logspace_add
 # NB: pmax() / pmin() compare their arguments, which RTMB won't do for AD
@@ -105,7 +117,17 @@ g3_env$REPORT <- g3_native(r = function(var) {
     var_name <- as.character(sys.call()[[2]])
     # Strip attributes from nll, so we don't make recursive structure
     attr(nll, var_name) <<- if (var_name == 'nll') as.vector(var) else var
-}, cpp = quote(REPORT), rtmb = quote(REPORT))
+}, cpp = quote(REPORT), rtmb = function(var) {
+    var_name <- as.character(sys.call()[[2]])
+    # NB: rtmb_reports is set while rtmb_report_tape() records a tape of
+    #     reports, otherwise report through RTMB, which only records inside
+    #     RTMB::MakeADFun() (see g3_to_rtmb())
+    if (is.null(rtmb_reports)) {
+        do.call(RTMB::REPORT, list(as.symbol(var_name)), envir = parent.frame())
+    } else {
+        rtmb_reports$values[[var_name]] <- var
+    }
+})
 
 # Placeholder definition for ADREPORT in R
 g3_env$ADREPORT <- g3_native(r = function(...) {

@@ -59,7 +59,7 @@ g3_tmb_relist(parameters, par)
   }
   \item{cpp_code}{
     cpp_code as produced by \var{g3_to_tmb}.
-    \code{g3_tmb_adfun} also takes a model from \code{\link{g3_to_rtmb}}, see Details.
+    \code{g3_tmb_adfun} & \code{g3_tmb_fn} also take a model from \code{\link{g3_to_rtmb}}, see Details.
   }
   \item{parameters, def.parameters}{
     Parameter table as produced by \code{attr(g3_to_tmb(...), 'parameter_template')},
@@ -125,7 +125,7 @@ g3_tmb_relist(parameters, par)
       \item \var{compile_flags}, \var{work_dir}, \var{output_script} & \var{compile_args} are only for TMB,
         and are an error if given
       \item There is no objective without derivatives, so \code{type = "Fun"} is an error.
-        For single model runs, use \code{\link{g3_to_r}} with the same actions
+        For repeated model runs, use \code{\link{g3_tmb_fn}}, for a single run \code{\link{g3_to_r}} with the same actions
       \item Random draws (e.g. projections) are made when taping, and are fixed for the life of the objective.
         \code{obj$report()} runs the model again, so draws again
       \item Use \code{RTMB::sdreport} rather than \code{TMB::sdreport}
@@ -137,6 +137,24 @@ g3_tmb_relist(parameters, par)
 
     Internally it uses \code{obj.fn$simulate}, so the R RNG is updated after the run is finished
     (i.e. successive runs will produce different answers).
+
+    Given a \code{\link{g3_to_rtmb}} model, \code{g3_tmb_fn} records a tape whose outputs are every
+    \code{\link{REPORT}}ed value, rather than the nll, and evaluates that for each call.
+    Every parameter but FLAGs (see \code{\link{g3_param}}) is an input to the tape, so can change between calls.
+    FLAGs (e.g. \var{project_years}, likelihood weights) are fixed on the tape, so when a call changes one,
+    the model is taped again.
+    \itemize{
+      \item Recording the tape takes about as long as \code{g3_tmb_adfun}, and each call is then much quicker than
+        a \code{\link{g3_to_r}} model. For a single run, a \code{\link{g3_to_r}} model is quicker
+      \item Each call draws from R's random state as a \code{\link{g3_to_r}} model would,
+        so successive calls give different projections, and \code{set.seed()} gives the same ones. Draws that decide which values are used, such as which
+        years \code{\link{g3_param_project_bootstrap}} copies, can't be made again on a tape,
+        so with these the model is taped again for each call
+      \item Which values are \code{NaN} or finite is decided when taping, so changing an input so that this changes
+        gives wrong answers
+      \item As for \code{g3_tmb_adfun}, a decision on a parameter that isn't a FLAG is an error
+      \item A report whose AD value loses its class while taping can't come from the tape, and is an error
+    }
   }
 }
 

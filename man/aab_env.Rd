@@ -134,7 +134,7 @@
 
 \section{REPORT}{
   TMB's \code{REPORT} function.
-  In \code{\link{g3_to_rtmb}} models, \code{RTMB::REPORT}.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::REPORT}, except while \code{\link{g3_tmb_fn}} records a tape of reports.
   In \code{\link{g3_to_r}} models, adds the variable as an attribute of \var{nll}.
 }
 
@@ -143,6 +143,9 @@
   In \code{\link{g3_to_rtmb}} models, \code{rnorm(n, mean, sd)} computes \code{mean + sd * stats::rnorm(n)},
   so \var{mean} & \var{sd} can be AD values. This gives the same values as \code{\link[stats]{rnorm}},
   when \var{mean} & \var{sd} are scalars or length \var{n}.
+  While \code{\link{g3_tmb_fn}} records a tape of reports, \code{rnorm} draws with \code{RTMB::DataEval},
+  so later calls can draw again. \code{runif} can't be drawn again on a tape, so
+  \code{\link{g3_tmb_fn}} tapes a model that uses it again for each call.
 }
 
 \section{REprintf}{

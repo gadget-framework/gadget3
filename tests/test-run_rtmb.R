@@ -39,7 +39,7 @@ ok_group("g3_native: rtmb version is used by g3_to_rtmb(), r version by g3_to_r(
     ok(ut_cmp_identical(g3_to_rtmb(actions)(list(x = 4)), c(2, log(4))), "g3_to_rtmb(): rtmb versions of rtmb_named, rtmb_ns_named, given by name")
 })
 
-ok_group("g3_to_rtmb: REPORT() / ADREPORT() are RTMB's", {
+ok_group("g3_to_rtmb: REPORT() / ADREPORT() report through RTMB", {
     fn_rtmb <- g3_to_rtmb(list(g3_formula(
         {
             out_x <- g3_param('x') * 2
@@ -50,7 +50,6 @@ ok_group("g3_to_rtmb: REPORT() / ADREPORT() are RTMB's", {
         },
         out_x = 0.0,
         nll = 0.0 )))
-    ok(ut_cmp_identical(get("REPORT", envir = environment(fn_rtmb)), RTMB::REPORT), "REPORT is RTMB::REPORT")
     ok(ut_cmp_identical(get("ADREPORT", envir = environment(fn_rtmb)), RTMB::ADREPORT), "ADREPORT is RTMB::ADREPORT")
 
     obj <- RTMB::MakeADFun(function (p) fn_rtmb(list(x = p$x)), list(x = 3), silent = TRUE)
@@ -373,6 +372,115 @@ ok_group("ratio_add_pop / g3a_grow_apply: Empty cells follow parameters", {
         list(a = 0, b = 0, g = 0) ))
 })
 
+ok_group("g3_tmb_fn(g3_to_rtmb()): Reports from a tape, taped again when FLAG parameters change", {
+    actions <- list(g3_formula({
+        out[] <- g3_param('a', value = 2, optimise = TRUE) * g3_param('b', value = 3) *
+            g3_param('k', value = 1L, type = "FLAG") * vals
+        mat_out <- g3_param_array('m', value = matrix(1:4, 2)) %*% c(1, 2)
+        REPORT(out)
+        REPORT(mat_out)
+        REPORT(vals)
+        nll <- nll + sum(out)
+        return(nll)
+    },
+        nll = 0.0,
+        out = array(0, dim = c(x = 3), dimnames = list(x = c("p", "q", "r"))),
+        mat_out = matrix(0, 2, 1),
+        vals = c(1, 2, 3) ))
+    model_fn <- g3_to_r(actions)
+    model_rtmb <- g3_to_rtmb(actions)
+    params <- attr(model_rtmb, 'parameter_template')
+    r_reports <- function (...) {
+        p <- params
+        p$value[names(list(...))] <- list(...)
+        r <- attributes(model_fn(p))
+        r[c("out", "mat_out", "vals")]
+    }
+
+    proj_fn <- g3_tmb_fn(model_rtmb)
+    ok(ut_cmp_equal(proj_fn()[c("out", "mat_out", "vals")], r_reports()), "Default parameters: AD reports keep dimensions, constant reports come through")
+    ok(ut_cmp_equal(proj_fn(params |> g3_init_val('a', 5))$out, r_reports(a = 5)$out), "Estimated parameter, as a data.frame")
+    ok(ut_cmp_equal(proj_fn(list(a = 7))$out, r_reports(a = 7)$out), "Estimated parameter, as a list")
+    ok(ut_cmp_equal(proj_fn(c(a = 4))$out, r_reports(a = 4)$out), "Estimated parameter, as a vector (e.g. obj$par)")
+    ok(ut_cmp_equal(proj_fn(list(b = 10))$out, r_reports(b = 10)$out), "Fixed parameter: An input to the tape")
+    ok(ut_cmp_equal(proj_fn(list(m = matrix(5:8, 2)))$mat_out, r_reports(m = matrix(5:8, 2))$mat_out), "Matrix parameter: An input to the tape, keeping its dimensions")
+    ok(ut_cmp_equal(proj_fn(list(k = 2))$out, r_reports(k = 2L)$out), "FLAG parameter: Taped again")
+    ok(ut_cmp_equal(proj_fn(list(k = 2, a = 1))$out, r_reports(k = 2L, a = 1)$out), "Estimated parameter from the new tape")
+
+    ok(ut_cmp_error(g3_tmb_fn(model_rtmb, work_dir = tempdir()), "Only def.parameters is used"), "TMB-only arguments are an error")
+})
+
+ok_group("g3_tmb_fn(g3_to_rtmb()): Reports that lost their AD class are an error", {
+    model_rtmb <- g3_to_rtmb(list(g3_formula({
+        x[1] <- g3_param('a', value = 2, optimise = TRUE)
+        REPORT(x)
+        nll <- nll + g3_param('a', value = 2, optimise = TRUE)
+        return(nll)
+    }, nll = 0.0, x = array(NA, dim = 2))))
+    # NB: RTMB's "[<-" only makes numeric vectors AD, x is logical
+    ok(ut_cmp_error(g3_tmb_fn(model_rtmb)(), "lost their class.*: x"), "Report x lost its class")
+})
+
+proj_model <- function (project_fs) {
+    st <- g3_stock("st", c(10, 20)) |> g3s_age(1, 3)
+    actions <- list(
+        g3a_time(2000, 2004),
+        gadget3:::g3a_initialconditions_manual(st, quote( 100 + 0 * stock__minlen ), quote( 10 + 0 * stock__minlen )),
+        g3a_naturalmortality(st, g3a_naturalmortality_exp(g3_param_project("M", project_fs, by_stock = FALSE))),
+        g3a_age(st),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood() )
+    full_actions <- c(actions, list(
+        g3a_report_detail(actions),
+        g3a_report_history(actions, "__num$", out_prefix = "dend_") ))
+    list(fn = g3_to_r(full_actions), rtmb = g3_to_rtmb(full_actions))
+}
+proj_params <- function (m, project_years = 5) {
+    attr(m$rtmb, 'parameter_template') |>
+        g3_init_val("M.#.#", 0.2) |>
+        g3_init_val("project_years", project_years) |>
+        identity()
+}
+proj_reports <- function (r) lapply(r[c("dend_st__num")], function (x) { attr(x, "desc") <- NULL ; x })
+
+ok_group("g3_tmb_fn(g3_to_rtmb()): Projections draw again on each call, as a g3_to_r() model does", {
+    m <- proj_model(g3_param_project_dnorm())
+    params <- proj_params(m) |>
+        g3_init_val("M.proj.dnorm.mean", 0.2) |>
+        g3_init_val("M.proj.dnorm.stddev", 0.05)
+
+    proj_fn <- g3_tmb_fn(m$rtmb)
+    set.seed(42) ; t1 <- proj_reports(proj_fn(params)) ; t2 <- proj_reports(proj_fn(params))
+    set.seed(42) ; r1 <- proj_reports(attributes(m$fn(params))) ; r2 <- proj_reports(attributes(m$fn(params)))
+    ok(ut_cmp_equal(t1, r1), "First call draws as a plain R run")
+    ok(ut_cmp_equal(t2, r2), "Second call draws again, as a plain R run")
+    ok(!isTRUE(all.equal(t1, t2)), "Successive calls give different projections")
+
+    set.seed(42) ; t1b <- proj_reports(proj_fn(params))
+    ok(ut_cmp_equal(t1b, t1), "set.seed(): Same draws again")
+    set.seed(42) ; v1 <- proj_fn(params)$proj_dnorm_M__var
+    set.seed(42) ; v2 <- proj_fn(params |> g3_init_val("M.2000.1", 0.3))$proj_dnorm_M__var
+    ok(ut_cmp_equal(tail(v2, 5), tail(v1, 5)), "set.seed(): Same draws when an input to the tape changes")
+
+    proj_fn <- g3_tmb_fn(m$rtmb)
+    params2 <- params |> g3_init_val("project_years", 2)
+    set.seed(42) ; t3 <- proj_reports(proj_fn(params2))
+    set.seed(42) ; r3 <- proj_reports(attributes(m$fn(params2)))
+    ok(ut_cmp_equal(t3, r3), "project_years changed: Taped again, reports have the new dimensions")
+})
+
+ok_group("g3_tmb_fn(g3_to_rtmb()): Bootstrap projections tape again for each call, as their draws can't be made again on a tape", {
+    m <- proj_model(g3_param_project_bootstrap())
+    params <- proj_params(m, project_years = 10) |> g3_init_val("M.#.#", runif(5, 0.1, 0.3))
+
+    proj_fn <- g3_tmb_fn(m$rtmb)
+    set.seed(42) ; t1 <- proj_reports(proj_fn(params)) ; t2 <- proj_reports(proj_fn(params))
+    set.seed(42) ; r1 <- proj_reports(attributes(m$fn(params))) ; r2 <- proj_reports(attributes(m$fn(params)))
+    ok(ut_cmp_equal(t1, r1), "First call draws as a plain R run")
+    ok(ut_cmp_equal(t2, r2), "Second call draws again, as a plain R run")
+    ok(!isTRUE(all.equal(t1, t2)), "Successive calls give different projections")
+})
+
 ok_group("g3_tmb_adfun(g3_to_rtmb()): Errors", {
     actions <- list(g3_formula(
         return(nll + g3_param('x', value = 1)),
@@ -386,7 +494,7 @@ ok_group("g3_tmb_adfun(g3_to_rtmb()): Errors", {
     ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, work_dir = tempdir()), "work_dir"), "TMB-only arguments are an error: work_dir")
     ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, output_script = TRUE), "output_script"), "TMB-only arguments are an error: output_script")
     ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, compile_args = list()), "compile_args"), "TMB-only arguments are an error: compile_args")
-    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, type = "Fun"), "g3_to_r"), "type = 'Fun' is an error")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, type = "Fun"), "g3_tmb_fn"), "type = 'Fun' is an error")
 
     old_opts <- options(gadget3.tmb.work_dir = tempdir(), gadget3.tmb.compile_flags = "-g")
     obj <- g3_tmb_adfun(model_fn, params, silent = TRUE)
