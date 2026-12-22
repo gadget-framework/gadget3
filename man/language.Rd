@@ -42,6 +42,7 @@
           \item{LOG}{The parameter is given on a log scale when estimated}
           \item{FLAG}{The model makes decisions on the parameter (e.g. \var{project_years}),
             in \code{if()} or as an integer, so it can't be estimated.
+            A \code{\link{g3_to_rtmb}} objective gives it to the model as a plain number.
             Give an integer \var{value} if it should stay an integer}
         }
       }

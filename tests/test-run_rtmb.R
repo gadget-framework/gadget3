@@ -118,6 +118,104 @@ ok_group("g3_to_rtmb: No logical NA arrays, so RTMB can assign AD values into th
     ok(na_arrays(fn_rtmb, "NA_real_") > 0, "g3_to_rtmb(): array(NA_real_, ...) instead")
 })
 
+ok_group("g3_to_rtmb: AD values can be assigned into numeric arrays, as cmp_options doesn't inline [<-", {
+    prey_a <- g3_stock("prey_a", seq(1, 5, by = 1)) |> g3s_livesonareas(1) |> g3s_age(1, 5)
+    actions <- list(
+        g3a_time(2000, 2002, c(6L, 6L)),
+        gadget3:::g3a_initialconditions_manual(prey_a, num_f = 1000, wgt_f = 10),
+        g3a_naturalmortality(prey_a),
+        g3_formula({
+            REPORT(prey_a__num)
+            nll <- nll + sum(prey_a__num)
+        }, nll = 0.0, prey_a__num = g3_stock_instance(prey_a, 0)) )
+    model_fn <- g3_to_r(actions)
+    # NB: M is estimated, so prey_a__num[...] <- prey_a__num[...] * exp(-M) puts AD values into a numeric array
+    gadget3:::ut_rtmb_r_compare(model_fn, attr(model_fn, 'parameter_template'), optimise = paste0("prey_a.M.", 1:5), points = list(
+        list(prey_a.M.1 = 0.5, prey_a.M.5 = 0.01) ))
+
+    ok(ut_cmp_error(g3_to_rtmb(actions, cmp_options = list(optimize = 2)), "optimize <= 1"), "cmp_options optimize = 2 isn't allowed")
+})
+
+ok_group("g3_to_rtmb: AD values can be assigned into numeric vectors with [[<-", {
+    actions <- list(g3_formula({
+        x[[2]] <- g3_param('a', value = 2, optimise = TRUE)
+        nll <- nll + sum(x * x)
+        return(nll)
+    }, nll = 0.0, x = c(1, 0, 3)))
+    model_fn <- g3_to_r(actions)
+    gadget3:::ut_rtmb_r_compare(model_fn, attr(model_fn, 'parameter_template'), points = list(
+        list(a = 5) ))
+
+    # NB: A plain value into a vector that's already AD
+    actions <- list(g3_formula({
+        x[[2]] <- g3_param('a', value = 2, optimise = TRUE)
+        x[[3]] <- 4
+        nll <- nll + sum(x * x)
+        return(nll)
+    }, nll = 0.0, x = c(1, 0, 3)))
+    model_fn <- g3_to_r(actions)
+    gadget3:::ut_rtmb_r_compare(model_fn, attr(model_fn, 'parameter_template'), points = list(
+        list(a = 5) ))
+})
+
+ok_group("g3_to_rtmb: if, && & || stop on AD values", {
+    model_rtmb <- function (f) {
+        model_fn <- g3_to_rtmb(list(do.call(g3_formula, list(f, nll = 0.0, x = 0.0))))
+        function () g3_tmb_adfun(model_fn, attr(model_fn, 'parameter_template'), silent = TRUE)
+    }
+    ok(ut_cmp_error(model_rtmb(quote({
+        x <- if (g3_param('a', value = 1, optimise = TRUE) > 5) 1 else 2
+        nll <- nll + x * g3_param('a', value = 1, optimise = TRUE)
+        return(nll)
+    }))(), "if can't decide on an AD value.*param\\[\\[\"a\"\\]\\] > 5"), "if() on an estimated value")
+    ok(ut_cmp_error(model_rtmb(quote({
+        x <- if (g3_param('b', value = 1, optimise = FALSE) > 5) 1 else 2
+        nll <- nll + x * g3_param('a', value = 1, optimise = TRUE)
+        return(nll)
+    }))(), "if can't decide on an AD value.*param\\[\\[\"b\"\\]\\] > 5"), "if() on a fixed parameter, an AD constant as it's mapped")
+    ok(ut_cmp_error(model_rtmb(quote({
+        x <- if (TRUE && g3_param('a', value = 1, optimise = TRUE) > 5) 1 else 2
+        nll <- nll + x * g3_param('a', value = 1, optimise = TRUE)
+        return(nll)
+    }))(), "&& can't decide on an AD value"), "&& on an estimated value")
+    ok(ut_cmp_error(model_rtmb(quote({
+        x <- if (g3_param('a', value = 1, optimise = TRUE) > 5 || FALSE) 1 else 2
+        nll <- nll + x * g3_param('a', value = 1, optimise = TRUE)
+        return(nll)
+    }))(), "\\|\\| can't decide on an AD value"), "|| on an estimated value")
+
+    obj <- model_rtmb(quote({
+        x <- if (FALSE && stop("not short-circuited")) 1 else if (TRUE || stop("not short-circuited")) 2
+        if (x > 1) nll <- nll + x * g3_param('a', value = 1, optimise = TRUE)
+        return(nll)
+    }))()
+    ok(ut_cmp_equal(obj$fn(), 2), "Plain values work as before, and && / || still short-circuit")
+})
+
+ok_group("g3_to_rtmb: as_integer() & other coercions to integer stop on AD values", {
+    model_rtmb <- function (f, ...) {
+        model_fn <- g3_to_rtmb(list(do.call(g3_formula, list(f, nll = 0.0, ...))))
+        function () g3_tmb_adfun(model_fn, attr(model_fn, 'parameter_template'), silent = TRUE)
+    }
+    ok(ut_cmp_error(model_rtmb(quote({
+        x[seq_len(as_integer(g3_param('a', value = 2, optimise = TRUE)))] <- 1
+        nll <- nll + sum(x) * g3_param('a', value = 2, optimise = TRUE)
+        return(nll)
+    }), x = c(0, 0, 0))(), "as_integer\\(\\) can't make an integer of an AD value.*param\\[\\[\"a\"\\]\\]"), "as_integer() of an estimated value")
+    ok(ut_cmp_error(model_rtmb(quote({
+        x <- rep(1, times = g3_param('a', value = 2, optimise = TRUE))
+        nll <- nll + sum(x) * g3_param('a', value = 2, optimise = TRUE)
+        return(nll)
+    }), x = c(0, 0))(), "AD value was made into an integer while taping"), "rep(times = ) of an estimated value")
+
+    obj <- model_rtmb(quote({
+        x[seq_len(as_integer(g3_param('n', value = 2L, type = "FLAG", optimise = FALSE)))] <- 1
+        nll <- nll + sum(x) * g3_param('a', value = 2, optimise = TRUE)
+        return(nll)
+    }), x = c(0, 0, 0))()
+    ok(ut_cmp_equal(obj$fn(), 4), "as_integer() of a FLAG integer works")
+})
+
 ok_group("g3_to_rtmb: TapeConfig is set while running, and restored afterwards", {
     fn <- g3_to_rtmb(list(g3_formula(
         return(RTMB::TapeConfig()[["compare"]]),
@@ -126,4 +224,95 @@ ok_group("g3_to_rtmb: TapeConfig is set while running, and restored afterwards",
     orig <- RTMB::TapeConfig()
     ok(ut_cmp_identical(fn(list()), "taped"), "Comparisons go on the tape while model runs")
     ok(ut_cmp_identical(RTMB::TapeConfig(), orig), "TapeConfig restored afterwards")
+})
+
+ok_group("g3_tmb_adfun(g3_to_rtmb()): FLAG parameters are plain values, with the template's type", {
+    actions <- list(g3_formula({
+        n <- g3_param('n', value = 2L, type = "FLAG", optimise = FALSE)
+        n_is_int <- is.integer(n)
+        REPORT(n_is_int)
+        nll <- nll + (g3_param('a', value = 1, optimise = TRUE) - n)^2
+        return(nll)
+    }, nll = 0.0, n = 0L, n_is_int = FALSE))
+    model_fn <- g3_to_rtmb(actions)
+    params <- attr(model_fn, 'parameter_template')
+    ok(ut_cmp_identical(params$value$n, 2L), "Template keeps the integer value")
+
+    obj <- g3_tmb_adfun(model_fn, params |> g3_init_val('n', 3), silent = TRUE)
+    ok(ut_cmp_equal(obj$fn(), 4), "A whole-number double (from g3_init_val()) is used")
+    ok(ut_cmp_identical(obj$report()$n_is_int, TRUE), "It's converted back to an integer")
+
+    ok(ut_cmp_error(
+        g3_tmb_adfun(model_fn, params |> g3_init_val('n', 2.5), silent = TRUE),
+        "FLAG parameter n should be a whole number"), "Integer FLAG that isn't a whole number is an error")
+    ok(ut_cmp_error(
+        g3_tmb_adfun(model_fn, params |> g3_init_val('n', 2, optimise = TRUE), silent = TRUE),
+        "FLAG parameters can't be estimated.*: n"), "Estimated FLAG is an error")
+})
+
+ok_group("g3_tmb_adfun(g3_to_rtmb()): Estimated, logarithmic & fixed parameters", {
+    actions <- list(g3_formula(
+        {
+            # NB: y is LOG, so the model gets log(y)
+            nll <- nll + (g3_param('x', value = 1, optimise = TRUE) - 2)^2 +
+                g3_param('w', value = 3, type = 'FLAG', optimise = FALSE) *
+                (g3_param('y', type = 'LOG', value = 1, optimise = TRUE) - 1)^2
+            # NB: A branch on a FLAG is fine, as it's a plain value
+            if (g3_param('w', value = 3, type = 'FLAG') > 0) nll <- nll + 0.5
+            REPORT(nll)
+            return(nll)
+        },
+        nll = 0.0 ))
+    model_fn <- g3_to_r(actions)
+    params <- attr(g3_to_rtmb(actions), 'parameter_template')
+    params$value[c('x', 'y', 'w')] <- list(1, exp(0.5), 3)
+
+    obj <- gadget3:::ut_rtmb_r_compare(model_fn, params, points = list(
+        list(x = 4, y = exp(2)),
+        list(x = 2, y = exp(1)) ))
+
+    ok(ut_cmp_equal(names(obj$par), c("x", "y")), "Only estimated parameters in par, named as g3_tmb_par()")
+    ok(ut_cmp_equal(unname(obj$par), c(1, 0.5)), "Logarithmic parameter y is on the log scale")
+    # d/dx = 2(x - 2) = -2, d/dlog(y) = 2w(log(y) - 1) = 6 * -0.5
+    ok(ut_cmp_equal(as.vector(obj$gr(c(1, 0.5))), c(-2, -3)), "Gradient on the scale of par")
+
+    fit <- stats::nlminb(obj$par, obj$fn, obj$gr)
+    p <- g3_tmb_relist(params, fit$par)
+    ok(ut_cmp_equal(unlist(p[c('x', 'y', 'w')]), c(x = 2, y = exp(1), w = 3), tolerance = 1e-6), "g3_tmb_relist() of fit gives the optimum, on the natural scale")
+})
+
+ok_group("g3_tmb_adfun(g3_to_rtmb()): Random effects", {
+    actions <- list(g3_formula(
+        {
+            nll <- nll - dnorm(g3_param('re', value = 0, random = TRUE), g3_param('mu', value = 1, optimise = TRUE), 1, log = TRUE)
+            nll <- nll - dnorm(2, g3_param('re', value = 0, random = TRUE), 1, log = TRUE)
+            return(nll)
+        },
+        nll = 0.0 ))
+    obj <- g3_tmb_adfun(g3_to_rtmb(actions), silent = TRUE)
+    ok(ut_cmp_equal(names(obj$par), "mu"), "Only mu is a fixed effect")
+    ok(ut_cmp_equal(length(obj$env$random), 1L), "re is a random effect")
+    # Integrating out re, 2 ~ N(mu, sqrt(2)), so the Laplace approximation is exact
+    ok(ut_cmp_equal(as.vector(obj$fn(1)), -dnorm(2, 1, sqrt(2), log = TRUE), tolerance = 1e-6), "nll is the marginal likelihood")
+})
+
+ok_group("g3_tmb_adfun(g3_to_rtmb()): Errors", {
+    actions <- list(g3_formula(
+        return(nll + g3_param('x', value = 1)),
+        nll = 0.0 ))
+    model_fn <- g3_to_rtmb(actions)
+    params <- attr(model_fn, 'parameter_template')
+    params$optimise <- TRUE
+    ok(ut_cmp_error(g3_tmb_adfun(g3_to_r(actions)), "is.data.frame\\(parameters\\)"), "A g3_to_r() model isn't accepted")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn), "optimise=TRUE or random=TRUE"), "Need something to estimate")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, compile_flags = "-g"), "compile_flags"), "TMB-only arguments are an error: compile_flags")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, work_dir = tempdir()), "work_dir"), "TMB-only arguments are an error: work_dir")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, output_script = TRUE), "output_script"), "TMB-only arguments are an error: output_script")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, compile_args = list()), "compile_args"), "TMB-only arguments are an error: compile_args")
+    ok(ut_cmp_error(g3_tmb_adfun(model_fn, params, type = "Fun"), "g3_to_r"), "type = 'Fun' is an error")
+
+    old_opts <- options(gadget3.tmb.work_dir = tempdir(), gadget3.tmb.compile_flags = "-g")
+    obj <- g3_tmb_adfun(model_fn, params, silent = TRUE)
+    options(old_opts)
+    ok(ut_cmp_equal(obj$fn(2), 2), "TMB-only options() are fine, only arguments given explicitly are an error")
 })

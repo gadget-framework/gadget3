@@ -43,7 +43,11 @@
   In \code{\link{g3_to_rtmb}} models, \code{RTMB::ADREPORT}. Does nothing in \code{\link{g3_to_r}} models.
 }
 
-\section{as_integer}{C++ compatible equivalent to \code{\link{as.integer}}}
+\section{as_integer}{
+  C++ compatible equivalent to \code{\link{as.integer}}.
+  In \code{\link{g3_to_rtmb}} models, an AD value is an error, as its integer couldn't change on the tape.
+  Mark a parameter used as an integer, e.g. a number of years, as a FLAG (see \code{\link{g3_param}}).
+}
 
 \section{as.numeric}{R \code{\link{as.numeric}} or TMB \code{asDouble}}
 

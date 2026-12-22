@@ -113,7 +113,16 @@ g3_env$assert_msg <- g3_native(r = function(expr, message) {
 # Use TMB's "asDouble" as an equivalent for as.numeric
 g3_env$as.numeric <- g3_native(r = quote(as.numeric), cpp = list(quote(asDouble), NULL))
 # NB: It's as*_*integer, since as.integer won't be valid C++
-g3_env$as_integer <- g3_native(r = quote(as.integer), cpp = '[](Type v) -> int {
+# NB: Under RTMB, as.integer() of an AD value loses its link to the tape: an
+#     estimated value is fixed at its value when taping (with a warning), a
+#     constant one becomes NA. Integers pass through, e.g. a FLAG parameter
+g3_env$as_integer <- g3_native(r = quote(as.integer), rtmb = function (v) {
+    if (is.integer(v)) return(v)
+    if (inherits(v, "advector")) stop(
+        "as_integer() can't make an integer of an AD value, mark the parameter as a FLAG: ",
+        deparse1(sys.call()), call. = FALSE)
+    as.integer(v)
+}, cpp = '[](Type v) -> int {
     return std::floor(asDouble(v));
 }')
 
