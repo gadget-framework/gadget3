@@ -15,6 +15,7 @@
 \alias{nvl}
 \alias{print_array}
 \alias{ratio_add_pop}
+\alias{select_lt}
 \alias{REPORT}
 \alias{REprintf}
 \alias{Rprintf}
@@ -92,6 +93,13 @@
 
 \section{ratio_add_pop}{
   Sum \var{orig_vec} & \var{new_vec} according to ratio of \var{orig_amount} & \var{new_amount}
+}
+
+\section{select_lt}{
+  \code{select_lt(x, threshold, if_lt, otherwise)} is \var{if_lt} where \var{x} < \var{threshold},
+  otherwise \var{otherwise}, with the comparison on the tape, so the choice follows \var{x} as parameters change.
+  In R, \code{if (x < threshold) if_lt else otherwise}. TMB evaluates both branches,
+  so neither should be NaN or Inf.
 }
 
 \section{nonconform_add / nonconform_mult / nonconform_div / nonconform_div_avz}{

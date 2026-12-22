@@ -152,7 +152,7 @@ g3a_predate_catchability_quotafleet <- function (quota_table, E, sum_stocks = li
             # NB: [[1]] picks out value from a list data.frame col (e.g. for formula)
             quota_f <- quota_table[i, 'quota'][[1]]
         } else {
-            quota_f <- f_substitute(~if (biomass_c < cond) val else quota_f, list(
+            quota_f <- f_substitute(~select_lt(biomass_c, cond, val, quota_f), list(
                 biomass_c = biomass_c,
                 cond = quota_table[i, 'biomass'],
                 val = quota_table[i, 'quota'][[1]],

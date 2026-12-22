@@ -171,6 +171,17 @@ vector<T> __fn__(vector<T> orig_vec, vector<T> orig_amount, vector<T> new_vec, v
     return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
 }*/', depends = c('avoid_zero'))
 
+# (if_lt) where (x) < (threshold), otherwise (otherwise), with the comparison
+# on the tape, so the choice follows (x) as parameters change, e.g. which
+# quota applies at the current biomass
+# NB: TMB evaluates both branches of a CondExp, so neither branch should be
+#     NaN or Inf
+g3_env$select_lt <- g3_native(r = function (x, threshold, if_lt, otherwise) {
+    if (x < threshold) if_lt else otherwise
+}, cpp = '[](Type x, Type threshold, Type if_lt, Type otherwise) -> Type {
+    return CppAD::CondExpLt(x, threshold, if_lt, otherwise);
+}')
+
 g3_env$nonconform_add <- g3_native(r = function (base_ar, extra_ar) {
     dim(extra_ar) <- NULL
     base_ar + extra_ar

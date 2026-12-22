@@ -52,17 +52,17 @@ ok_group("g3a_predate_catchability_quotafleet", {
         g3a_predate_catchability_quotafleet(data.frame(
             biomass = c(1000, 2000, Inf),
             quota = c(10, 20, 30)), 1234)$cons,
-        ~(if (sum(stock__num * stock__wgt) < 1000) 10 else
-          if (sum(stock__num * stock__wgt) < 2000) 20 else 30) *
-              1234 * cur_step_size * stock_ss(predprey__suit)), "quota_table: Quota converted into if condition")
+        ~select_lt(sum(stock__num * stock__wgt), 1000, 10,
+          select_lt(sum(stock__num * stock__wgt), 2000, 20, 30)) *
+              1234 * cur_step_size * stock_ss(predprey__suit)), "quota_table: Quota converted into select_lt() conditions")
 
     ok(cmp_code(
         g3a_predate_catchability_quotafleet(
             data.frame(biomass = c(100, Inf), quota = c(0, 800)),
             2134,
             sum_stocks = list(prey_a, prey_b))$cons,
-        ~(if ((stock_with(prey_b, sum(prey_b__num * prey_b__wgt)) +
-             (stock_with(prey_a, sum(prey_a__num * prey_a__wgt)) + 0)) < 100) 0 else 800) *
+        ~select_lt((stock_with(prey_b, sum(prey_b__num * prey_b__wgt)) +
+             (stock_with(prey_a, sum(prey_a__num * prey_a__wgt)) + 0)), 100, 0, 800) *
                 2134 * cur_step_size * stock_ss(predprey__suit)), "sum_stocks: Summing all named stocks")
     # TODO: Make sure resulting formula can be predate_fleet()ed
 
@@ -78,8 +78,8 @@ ok_group("g3a_predate_catchability_quotafleet", {
     ok(cmp_code(
         out_f,
         gadget3:::f_substitute(
-            ~(quota_var <- if (cur_step == 1) if (sum(stock__num * stock__wgt) <
-                100) 0 else 800 else quota_var) * 2134 * cur_step_size * stock_ss(predprey__suit),
+            ~(quota_var <- if (cur_step == 1) select_lt(sum(stock__num * stock__wgt),
+                100, 0, 800) else quota_var) * 2134 * cur_step_size * stock_ss(predprey__suit),
             list(quota_var = as.symbol(quota_var_name)))), "recalc_f: Assign to quota_var as part of code")
 })
 
