@@ -74,3 +74,28 @@ ok_group("init_val", {
         "2027 4 20271", "2028 1 20271", "2028 2 20271", "2028 3 20271",
         "2028 4 20281")), "init_val also applied before any assessment was run in all-projection model")
 })
+
+ok_group("g3_quota: Ancillary steps of function_f are run", local({
+    # A quota function that needs a step of its own, setting a global it reads
+    quota_f <- g3_formula(quote( qtest_val ), qtest_val = g3_global_formula(init_val = 0.0))
+    environment(quota_f)[[gadget3:::step_id(g3_action_order$initial, "test_quota", "qtest")]] <- g3_step(g3_formula(
+        quote( if (cur_year_projection) qtest_val <- qtest_val + 1 ),
+        qtest_val = g3_global_formula(init_val = 0.0) ))
+    attr(quota_f, "quota_name") <- "qtest"
+    attr(quota_f, "catchability_unit") <- "biomass-year"
+
+    q <- g3_quota(quota_f, run_revstep = -1L)
+    actions <- list(
+        g3a_time(1990, 1991),
+        g3_step(g3_formula({
+            q_hist[[cur_time + 1]] <- q
+            REPORT(q_hist)
+        }, q_hist = rep(NaN, 5), q = q )),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood() )
+    model_fn <- g3_to_r(actions)
+    r <- attributes(model_fn(g3_init_val(attr(model_fn, "parameter_template"), "project_years", 3)))
+
+    # NB: Quota for 1993 is chosen at the end of 1992, after the step has run once
+    ok(ut_cmp_equal(r$q_hist[[4]], 1), "q_hist: The function's ancillary step ran before the quota was chosen")
+}))

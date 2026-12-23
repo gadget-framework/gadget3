@@ -149,6 +149,12 @@ g3_quota <- function (
         end = NULL )), recursing = TRUE)
     attr(out, "catchability_unit") <- attr(function_f, "catchability_unit")
 
+    # NB: Ancillary steps function_f needs would only be in the environment of our own step
+    #     below, which g3_collate() doesn't search
+    for (n in grep("^(?:\\d|-)\\d{2}:", names(environment(function_f)), value = TRUE, perl = TRUE)) {
+        environment(out)[[n]] <- environment(function_f)[[n]]
+    }
+
     # Ancillary step to calculate quota at assessent step
     environment(out)[[step_id(run_at, "g3a_quota", quotastock)]] <- g3_step(f_substitute(~{
         debug_label("g3_quota: generate quota for ", quotastock)
