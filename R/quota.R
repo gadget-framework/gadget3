@@ -68,8 +68,9 @@ g3_quota_hockeystick <- function (
             target = target ))
 
     # Below drop, min, e.g. zero catch below Blim
+    # NB: drop is a parameter, so on a tape this has to be a choice on the tape too
     if (!(is.numeric(drop) && drop == 0)) out <- f_substitute(
-        ~if (totalssb < drop) min_c else out,
+        ~select_lt(totalssb, drop, min_c, out),
         list(
             drop = drop,
             min_c = min,
