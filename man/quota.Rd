@@ -72,6 +72,8 @@ g3_quota(
   }
   \item{stddev}{
     If > 0, multiply the output quota by log-normal noise with median 1, i.e. \code{exp(rnorm(1, 0, stddev))}, as EqSim's \code{Fcv} with no autocorrelation.
+    The noise is drawn at the start of each projection year whatever \var{stddev} is, see details.
+    A plain \code{stddev = 0} adds no noise and draws nothing.
   }
   \item{assess_f}{
     A formula that runs an assessment model & returns a quota. See vignette TODO:
@@ -123,7 +125,17 @@ g3_quota(
 
     \describe{
       \item{quota_\var{quota_name}__var}{A vector of quota values, one per \emph{fishing year} in your model, see \code{quota_hockeyfleet_trawl__var} in example below}
+      \item{quota_hockeystick_\var{stocks}__err}{The current advice error (log scale) of \code{\link{g3_quota_hockeystick}} / \code{\link{g3_quota_hockeyfleet}}, 0 outside projections}
     }
+  }
+
+  \subsection{Advice error}{
+    \code{\link{g3_quota_hockeystick}} and \code{\link{g3_quota_hockeyfleet}} draw their advice error at the start of each projection year,
+    whatever \var{stddev} is, so the number of random draws in a projection doesn't depend on it.
+    Runs with and without advice error then use the same random numbers for e.g. projected recruitment,
+    as EqSim uses the same draws for each F.
+    To compare such runs, keep \var{stddev} as a parameter and set it to 0, e.g. \code{g3_init_val(params, "*.hf.stddev", 0)}.
+    Passing a plain \code{stddev = 0} adds no noise code and no draws, for models that never want advice error.
   }
 
   \subsection{Fishing year}{

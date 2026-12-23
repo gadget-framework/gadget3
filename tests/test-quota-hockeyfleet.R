@@ -256,16 +256,16 @@ ok_group("g3_quota_hockeyfleet: selectivity function preyprop_fs", local({
 
 ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with median 1", local({
     stocks <- list(g3_stock(c("st", "imm"), 0:10 * 10) |> g3s_age(1, 3))
-    q_hs <- g3_quota_hockeystick(stocks_fl, stocks)
-    actions <- list(
+    hs_actions <- function (q_hs) list(
         g3a_time(1990, 1991),
         lapply(stocks, g3a_initialconditions_normalcv),
         g3_step(g3_formula({
-            REPORT(q_hs)
-        }, q_hs = q_hs )),
+            q_hist[[cur_time + 1]] <- q_hs
+            REPORT(q_hist)
+        }, q_hist = rep(NaN, 5), q_hs = q_hs )),
         # NB: Only required for testing
         gadget3:::g3l_test_dummy_likelihood() )
-    model_fn <- g3_to_r(actions)
+    model_fn <- g3_to_r(hs_actions(g3_quota_hockeystick(stocks_fl, stocks)))
 
     attr(model_fn, "parameter_template") |>
         g3_init_val("*.K", 0.3) |>
@@ -276,15 +276,34 @@ ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with media
         g3_init_val("*.wbeta", 3) |>
         g3_init_val("fl.hs.trigger", 1e10) |>
         g3_init_val("fl.hs.target", 0.2) |>
+        g3_init_val("project_years", 3) |>
         identity() -> params.in
-    q0 <- attr(model_fn(params.in), "q_hs")
-    ok(q0 > 0 && q0 < 0.2, "stddev = 0: Quota is the plain hockey-stick, below target")
+    set.seed(42) ; q0 <- attr(model_fn(params.in), "q_hist") ; seed0 <- .Random.seed
+    ok(all(q0 > 0 & q0 < 0.2), "stddev = 0: Quota is the plain hockey-stick, below target")
 
     params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.1)
-    set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hs")
-    # NB: The quota is drawn in each of the 2 steps, and the last one reported
-    set.seed(42) ; noise <- exp(rnorm(2, 0, 0.1))[[2]]
-    ok(ut_cmp_equal(q1, q0 * noise), "stddev = 0.1: Quota is multiplied by the noise, not exp(quota)")
-    qs <- vapply(1:2000, function (i) attr(model_fn(params.in), "q_hs"), numeric(1))
-    ok(abs(median(qs) / q0 - 1) < 0.02, paste0("stddev = 0.1: Noise has median ~1 (", signif(median(qs) / q0, 4), ")"))
+    set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hist") ; seed1 <- .Random.seed
+    # NB: One draw at the start of each of the 3 projection years, none in 1990/1991
+    set.seed(42) ; noise <- exp(0.1 * rnorm(3))
+    ok(ut_cmp_equal(q1, q0 * c(1, 1, noise)), "stddev = 0.1: Quota is multiplied by the noise, drawn once per projection year")
+    ok(ut_cmp_identical(seed1, seed0), "stddev = 0.1: Same number of random draws as stddev = 0")
+    qs <- vapply(1:2000, function (i) attr(model_fn(params.in), "q_hist")[[3]], numeric(1))
+    ok(abs(median(qs) / q0[[3]] - 1) < 0.02, paste0("stddev = 0.1: Noise has median ~1 (", signif(median(qs) / q0[[3]], 4), ")"))
+
+    # Within g3_quota(), as models use it
+    model_fn <- g3_to_r(hs_actions(g3_quota(g3_quota_hockeystick(stocks_fl, stocks), run_revstep = -1L)))
+    ok("fl.hs.stddev" %in% names(attr(model_fn, "parameter_template")), "g3_quota(): stddev parameter used, i.e. the advice error is drawn")
+    params.in <- g3_init_val(params.in, "fl.hs.stddev", 0)
+    set.seed(42) ; qq0 <- attr(model_fn(params.in), "q_hist")
+    params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.1)
+    set.seed(42) ; qq1 <- attr(model_fn(params.in), "q_hist")
+    # NB: The quota for 1993 is chosen at the end of 1992, with the first projection year's error
+    set.seed(42) ; noise <- exp(0.1 * rnorm(3))
+    ok(ut_cmp_equal(qq1[[4]], qq0[[4]] * noise[[1]]), "g3_quota(): Quota for 1993 is multiplied by the noise drawn in 1992")
+
+    model_fn <- g3_to_r(hs_actions(g3_quota_hockeystick(stocks_fl, stocks, stddev = 0)))
+    ok(!any(grepl("stddev", names(attr(model_fn, "parameter_template")))), "stddev = 0 as a plain number: No stddev parameter")
+    set.seed(42) ; q2 <- attr(model_fn(params.in), "q_hist") ; seed2 <- .Random.seed
+    set.seed(42) ; ok(ut_cmp_identical(seed2, .Random.seed), "stddev = 0 as a plain number: No random draws")
+    ok(ut_cmp_equal(q2, q0), "stddev = 0 as a plain number: Quota is the plain hockey-stick")
 }))

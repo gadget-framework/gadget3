@@ -54,11 +54,28 @@ g3_quota_hockeystick <- function (
             target = target ))
 
     # If stddev provided, multiply by log-normal noise with median 1
-    if (!(is.numeric(stddev) && stddev == 0)) out <- f_substitute(
-        quote( if (stddev > 0L) out * exp(rnorm(1, 0, stddev))[[1]] else out ),
-        list(
-            stddev = stddev,
-            out = out ))
+    if (!(is.numeric(stddev) && stddev == 0)) {
+        err_name <- paste(c("quota", "hockeystick", stock_common_part(predstocks, collapse = NULL), "_err"), collapse = "_")
+        out <- f_substitute(
+            quote( out * exp(err) ),
+            list(
+                err = as.symbol(err_name),
+                out = out ))
+        environment(out)[[err_name]] <- g3_global_formula(init_val = 0.0)
+
+        # NB: Draw the error at the start of each projection year, whatever stddev, so the
+        #     number of random draws (and so e.g. projected recruitment after it) doesn't
+        #     depend on stddev. A standard normal is scaled, as rnorm(1, 0, 0) draws nothing
+        environment(out)[[step_id(g3_action_order$initial, "g3_quota_hockeystick", err_name)]] <- g3_step(f_substitute(~{
+            debug_label("g3_quota_hockeystick: Draw advice error ", err_name)
+            if (cur_year_projection && cur_step == 1) {
+                err <- stddev * rnorm(1, 0, 1)[[1]]
+            }
+        }, list(
+            err = as.symbol(err_name),
+            err_name = err_name,
+            stddev = stddev )))
+    }
 
     attr(out, "quota_name") <- c("hockeystick", stock_common_part(predstocks, collapse = NULL))
     attr(out, "catchability_unit") <- unit
