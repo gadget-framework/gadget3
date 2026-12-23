@@ -18,6 +18,8 @@
 \alias{ratio_add_pop}
 \alias{select_lt}
 \alias{REPORT}
+\alias{rnorm}
+\alias{runif}
 \alias{REprintf}
 \alias{Rprintf}
 \alias{nonconform_mult}
@@ -134,6 +136,13 @@
   TMB's \code{REPORT} function.
   In \code{\link{g3_to_rtmb}} models, \code{RTMB::REPORT}.
   In \code{\link{g3_to_r}} models, adds the variable as an attribute of \var{nll}.
+}
+
+\section{rnorm / runif}{
+  \code{\link[stats]{rnorm}} and \code{\link[stats]{runif}}, e.g. for drawing projected values.
+  In \code{\link{g3_to_rtmb}} models, \code{rnorm(n, mean, sd)} computes \code{mean + sd * stats::rnorm(n)},
+  so \var{mean} & \var{sd} can be AD values. This gives the same values as \code{\link[stats]{rnorm}},
+  when \var{mean} & \var{sd} are scalars or length \var{n}.
 }
 
 \section{REprintf}{

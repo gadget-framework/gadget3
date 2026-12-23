@@ -40,6 +40,15 @@ g3_env$mean <- g3_native(r = quote(mean), cpp = quote(mean), rtmb = function (x)
     sum(x) / length(x)
 })
 
+# rnorm() / runif(), which models use to draw e.g. projected values. In R & TMB,
+# their usual functions
+# NB: RTMB's rnorm() can't take AD values for mean & sd, so scale standard
+#     normals, which gives the same values as rnorm(n, mean, sd)
+g3_env$rnorm <- g3_native(r = quote(rnorm), cpp = quote(rnorm), rtmb = function (n, mean = 0, sd = 1) {
+    mean + sd * stats::rnorm(n)
+})
+g3_env$runif <- g3_native(r = quote(runif), cpp = quote(runif))
+
 # Add R definition for TMB-native logspace_add
 # NB: pmax() / pmin() compare their arguments, which RTMB won't do for AD
 #     values, so use RTMB's logspace_add (an atomic, as TMB's is)

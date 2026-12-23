@@ -81,6 +81,9 @@ ok(ut_cmp_equal(
     end = NULL ), "proj_ar1_stst_rec__var: Settles to loglevel in projection, regardless of initial value")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in)
+# NB: Estimate stddev (0, so the minimum stddev applies), phi & level, so under RTMB they're AD values
+gadget3:::ut_rtmb_r_compare(model_fn, params.in, optimise = c(
+    "stst.rec.proj.ar1.stddev", "stst.rec.proj.ar1.phi", "stst.rec.proj.ar1.level" ))
 
 ok_group("With noise, no projection") #########################################
 
