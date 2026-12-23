@@ -5,6 +5,7 @@ g3_quota_hockeystick <- function (
         trigger = g3_parameterized("hs.trigger", by_stock = predstocks),
         target = g3_parameterized("hs.target", by_stock = predstocks),
         stddev = g3_parameterized("hs.stddev", by_stock = predstocks, value = 0),
+        rho = g3_parameterized("hs.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1),
         unit = c("harvest-rate-year", "biomass-year", "individuals-year") ) {
     if (g3_is_stock(predstocks)) predstocks <- list(predstocks)
     if (g3_is_stock(preystocks)) preystocks <- list(preystocks)
@@ -65,16 +66,23 @@ g3_quota_hockeystick <- function (
 
         # NB: Draw the error at the start of each projection year, whatever stddev, so the
         #     number of random draws (and so e.g. projected recruitment after it) doesn't
-        #     depend on stddev. A standard normal is scaled, as rnorm(1, 0, 0) draws nothing
+        #     depend on stddev. A standard normal is scaled, as rnorm(1, 0, 0) draws nothing.
+        #     The error is AR(1) with stationary sd stddev, starting from that distribution
+        #     in the first projection year, as EqSim's Ferr
         environment(out)[[step_id(g3_action_order$initial, "g3_quota_hockeystick", err_name)]] <- g3_step(f_substitute(~{
             debug_label("g3_quota_hockeystick: Draw advice error ", err_name)
             if (cur_year_projection && cur_step == 1) {
-                err <- stddev * rnorm(1, 0, 1)[[1]]
+                if (cur_time == total_historical_steps + 1L) {
+                    err <- stddev * rnorm(1, 0, 1)[[1]]
+                } else {
+                    err <- rho * err + sqrt(1 - rho * rho) * stddev * rnorm(1, 0, 1)[[1]]
+                }
             }
         }, list(
             err = as.symbol(err_name),
             err_name = err_name,
-            stddev = stddev )))
+            stddev = stddev,
+            rho = rho )))
     }
 
     attr(out, "quota_name") <- c("hockeystick", stock_common_part(predstocks, collapse = NULL))
@@ -88,7 +96,8 @@ g3_quota_hockeyfleet <- function (
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         btrigger = g3_parameterized("hf.btrigger", by_stock = predstocks),
         harvest_rate = g3_parameterized("hf.harvest_rate", by_stock = predstocks),
-        stddev = g3_parameterized("hf.stddev", by_stock = predstocks, value = 0) ) {
+        stddev = g3_parameterized("hf.stddev", by_stock = predstocks, value = 0),
+        rho = g3_parameterized("hf.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1) ) {
     out <- g3_quota_hockeystick(
         predstocks,
         preystocks,
@@ -96,6 +105,7 @@ g3_quota_hockeyfleet <- function (
         trigger = btrigger,
         target = harvest_rate,
         stddev = stddev,
+        rho = rho,
         unit = "harvest-rate-year" )
     attr(out, "quota_name") <- gsub("hockeystick", "hockeyfleet", attr(out, "quota_name"), fixed = TRUE)
     return(out)

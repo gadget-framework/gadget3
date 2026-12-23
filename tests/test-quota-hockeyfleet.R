@@ -281,28 +281,47 @@ ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with media
     set.seed(42) ; q0 <- attr(model_fn(params.in), "q_hist") ; seed0 <- .Random.seed
     ok(all(q0 > 0 & q0 < 0.2), "stddev = 0: Quota is the plain hockey-stick, below target")
 
+    # AR(1) advice error: one draw at the start of each projection year, none in 1990/1991
+    ar1_err <- function (z, stddev, rho) {
+        err <- stddev * z[[1]]
+        for (y in seq_along(z)[-1]) err[[y]] <- rho * err[[y - 1]] + sqrt(1 - rho^2) * stddev * z[[y]]
+        return(err)
+    }
+
     params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.1)
+    params.in <- g3_init_val(params.in, "fl.hs.rho", 0)
     set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hist") ; seed1 <- .Random.seed
-    # NB: One draw at the start of each of the 3 projection years, none in 1990/1991
     set.seed(42) ; noise <- exp(0.1 * rnorm(3))
-    ok(ut_cmp_equal(q1, q0 * c(1, 1, noise)), "stddev = 0.1: Quota is multiplied by the noise, drawn once per projection year")
+    ok(ut_cmp_equal(q1, q0 * c(1, 1, noise)), "stddev = 0.1, rho = 0: Quota is multiplied by independent noise, drawn once per projection year")
     ok(ut_cmp_identical(seed1, seed0), "stddev = 0.1: Same number of random draws as stddev = 0")
+
+    params.in <- g3_init_val(params.in, "fl.hs.rho", 0.423)
+    set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hist")
+    set.seed(42) ; noise <- exp(ar1_err(rnorm(3), 0.1, 0.423))
+    ok(ut_cmp_equal(q1, q0 * c(1, 1, noise)), "stddev = 0.1, rho = 0.423: Quota is multiplied by AR(1) noise")
     qs <- vapply(1:2000, function (i) attr(model_fn(params.in), "q_hist")[[3]], numeric(1))
     ok(abs(median(qs) / q0[[3]] - 1) < 0.02, paste0("stddev = 0.1: Noise has median ~1 (", signif(median(qs) / q0[[3]], 4), ")"))
 
+    # ICES default advice error (WKMSYREF4): every year's error has sd 0.233, autocorrelation 0.423
+    params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.233)
+    errs <- t(vapply(1:2000, function (i) log(attr(model_fn(params.in), "q_hist") / q0)[3:5], numeric(3)))
+    ok(all(abs(apply(errs, 2, sd) - 0.233) < 0.015), paste0("stddev = 0.233: Each year's error has sd ~0.233 (", paste(signif(apply(errs, 2, sd), 3), collapse = ", "), ")"))
+    ok(abs(cor(c(errs[, 1:2]), c(errs[, 2:3])) - 0.423) < 0.05, paste0("rho = 0.423: Lag-1 autocorrelation ~0.423 (", signif(cor(c(errs[, 1:2]), c(errs[, 2:3])), 3), ")"))
+
     # Within g3_quota(), as models use it
     model_fn <- g3_to_r(hs_actions(g3_quota(g3_quota_hockeystick(stocks_fl, stocks), run_revstep = -1L)))
-    ok("fl.hs.stddev" %in% names(attr(model_fn, "parameter_template")), "g3_quota(): stddev parameter used, i.e. the advice error is drawn")
+    ok(all(c("fl.hs.stddev", "fl.hs.rho") %in% names(attr(model_fn, "parameter_template"))), "g3_quota(): stddev & rho parameters used, i.e. the advice error is drawn")
     params.in <- g3_init_val(params.in, "fl.hs.stddev", 0)
     set.seed(42) ; qq0 <- attr(model_fn(params.in), "q_hist")
     params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.1)
+    params.in <- g3_init_val(params.in, "fl.hs.rho", 0)
     set.seed(42) ; qq1 <- attr(model_fn(params.in), "q_hist")
     # NB: The quota for 1993 is chosen at the end of 1992, with the first projection year's error
     set.seed(42) ; noise <- exp(0.1 * rnorm(3))
     ok(ut_cmp_equal(qq1[[4]], qq0[[4]] * noise[[1]]), "g3_quota(): Quota for 1993 is multiplied by the noise drawn in 1992")
 
     model_fn <- g3_to_r(hs_actions(g3_quota_hockeystick(stocks_fl, stocks, stddev = 0)))
-    ok(!any(grepl("stddev", names(attr(model_fn, "parameter_template")))), "stddev = 0 as a plain number: No stddev parameter")
+    ok(!any(grepl("stddev|rho", names(attr(model_fn, "parameter_template")))), "stddev = 0 as a plain number: No stddev or rho parameters")
     set.seed(42) ; q2 <- attr(model_fn(params.in), "q_hist") ; seed2 <- .Random.seed
     set.seed(42) ; ok(ut_cmp_identical(seed2, .Random.seed), "stddev = 0 as a plain number: No random draws")
     ok(ut_cmp_equal(q2, q0), "stddev = 0 as a plain number: Quota is the plain hockey-stick")
