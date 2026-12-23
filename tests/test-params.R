@@ -267,6 +267,65 @@ ok(ut_cmp_identical(param_tmpl(
         "is_comm.paramut.fleet.c",
         NULL )), "by_predator/by_area: Used predator areas instead of stock")
 
+local({
+    areas_abcd <- g3_areas(c('a', 'b', 'c', 'd'))
+    s_abc <- g3_stock(c(species = 'st', maturity = 'imm'), 1) |> g3s_livesonareas(areas_abcd[c('a', 'b', 'c')])
+    s_bcd <- g3_stock(c(species = 'st', maturity = 'mat'), 1) |> g3s_livesonareas(areas_abcd[c('b', 'c', 'd')])
+    s_ad <- g3_stock(c(species = 'st', maturity = 'old'), 1) |> g3s_livesonareas(areas_abcd[c('a', 'd')])
+    s_noarea <- g3_stock(c(species = 'st', maturity = 'none'), 1)
+    f_ab <- g3_fleet(c(country = 'is', 'comm')) |> g3s_livesonareas(areas_abcd[c('a', 'b')])
+    f_bc <- g3_fleet(c(country = 'fo', 'comm')) |> g3s_livesonareas(areas_abcd[c('b', 'c')])
+
+    ok(ut_cmp_identical(
+        as.integer(gadget3:::g3_env$named_vec_to_factor(areas_abcd[c('a', 'd')])),
+        c(1L, 4L)), "named_vec_to_factor: Preserves integer area indices across gaps")
+
+    ok(ut_cmp_identical(param_tmpl(
+        g3_parameterized('paramut.one', by_stock = s_abc, by_area = TRUE),
+        g3_parameterized('paramut.list', by_stock = list(imm = s_abc), by_area = TRUE),
+        g3_parameterized('paramut.inter', by_stock = list(s_abc, s_bcd), by_area = TRUE),
+        g3_parameterized('paramut.gap', by_stock = list(s_bcd, s_ad), by_area = TRUE),
+        g3_parameterized('paramut.pred', by_predator = f_ab, by_area = TRUE),
+        g3_parameterized('paramut.predlist', by_predator = list(f_ab, f_bc), by_area = TRUE),
+        NULL)$switch, c(
+            "st_imm.paramut.one.a", "st_imm.paramut.one.b", "st_imm.paramut.one.c",
+            "st_imm.paramut.list.a", "st_imm.paramut.list.b", "st_imm.paramut.list.c",
+            "st.paramut.inter.b", "st.paramut.inter.c",
+            "st.paramut.gap.d",
+            "is_comm.paramut.pred.a", "is_comm.paramut.pred.b",
+            "comm.paramut.predlist.b",
+            NULL )), "by_area: Supports explicit stock(s)/predator(s) using area intersection")
+
+    # Verify single-column area parameter table works at runtime in R and C++ (including gapped area index d=4)
+    s_ad__num <- g3_stock_instance(s_ad)
+    actions_gap <- list(
+        g3a_time(1990, 1990),
+        gadget3:::g3_step(gadget3:::f_substitute(~stock_iterate(s_ad, {
+            if (area == area_d) stock_ss(s_ad__num) <- p
+        }), list(p = g3_parameterized('Ka', by_stock = list(s_bcd, s_ad), by_area = TRUE)))),
+        gadget3:::g3_step(~stock_with(s_ad, REPORT(s_ad__num))),
+        gadget3:::g3l_test_dummy_likelihood())
+    m_r <- g3_to_r(actions_gap)
+    m_cpp <- g3_to_tmb(actions_gap)
+    ok(any(grepl('std::make_tuple(4)', as.character(m_cpp), fixed = TRUE)),
+        "by_area: TMB param table uses integer area index rather than area name")
+    p_gap <- attr(m_r, 'parameter_template')
+    p_gap['st.Ka.d'] <- 42
+    ok(ut_cmp_equal(
+        as.vector(attr(m_r(p_gap), 'st_old__num')),
+        c(NA_real_, 42)), "by_area: R model resolves intersected single-column area parameter")
+
+    ok(ut_cmp_error(
+        g3_parameterized('paramut', by_stock = list(s_abc, s_noarea), by_area = TRUE),
+        "area dimension"), "by_area: Errors when supplied stock has no area dimension")
+    ok(ut_cmp_error(
+        g3_parameterized('paramut', by_stock = list(f_bc, s_ad), by_area = TRUE),
+        "No common areas"), "by_area: Errors when supplied stocks have no common areas")
+    ok(ut_cmp_error(
+        g3_parameterized('paramut', by_area = TRUE),
+        "by_stock/by_predator"), "by_area: Errors when neither by_stock nor by_predator is set")
+})
+
 ########## by_area
 
 ok_group("prepend_extra") ##########

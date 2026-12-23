@@ -1,3 +1,27 @@
+is_stock_list <- function (x) {
+    g3_is_stock(x) || (is.list(x) && length(x) > 0 && all(vapply(x, g3_is_stock, logical(1))))
+}
+
+stock_common_areas <- function (stocks) {
+    if (g3_is_stock(stocks)) stocks <- list(stocks)
+    for (i in seq_along(stocks)) {
+        s <- stocks[[i]]
+        if (!("area" %in% names(s$dim)) || !exists("stock__areas", envir = s$env, inherits = FALSE)) {
+            stop(s$name, " has no area dimension, by_area = TRUE doesn't make sense")
+        }
+        s_areas <- hide_force_vector(g3_stock_def(s, "areas"))
+        if (i == 1) {
+            common_areas <- s_areas
+        } else {
+            common_areas <- common_areas[common_areas %in% s_areas]
+        }
+    }
+    if (length(common_areas) == 0) {
+        stop("No common areas between ", paste(vapply(stocks, function (s) s$name, character(1)), collapse = ", "))
+    }
+    return(common_areas)
+}
+
 stock_common_part <- function (stocks, collapse = "_") {
     # Find common name_part, add that to our name
     for (i in seq_along(stocks)) {
@@ -134,7 +158,7 @@ g3_parameterized <- function(
         if (by_age) {
             table_defn <- c(table_defn, list(age = quote(seq(stock__minage, stock__maxage))))
         }
-    } else if (g3_is_stock(by_stock) || (is.list(by_stock) && all(sapply(by_stock, g3_is_stock)))) {  # Group by explicit stocks
+    } else if (is_stock_list(by_stock)) {  # Group by explicit stocks
         if (g3_is_stock(by_stock)) by_stock <- list(by_stock)
         names(by_stock) <- vapply(by_stock, function(s) s$name, character(1))
 
@@ -156,13 +180,25 @@ g3_parameterized <- function(
         stock_extra <- stock_common_part(by_stock)
     } else stop('Unknown by_stock parameter, should be FALSE, TRUE, a name_part or list of stocks')
 
-    if (isTRUE(by_area) && (isTRUE(by_stock) || is.character(by_stock))) {
+    if (!isTRUE(by_area)) {
+        # No grouping by area
+    } else if (isTRUE(by_stock) || is.character(by_stock)) {
         # Area by stock
         table_defn <- c(table_defn, list(area = quote(named_vec_to_factor(stock__areas))))
-    } else if (isTRUE(by_area) && (isTRUE(by_predator) || is.character(by_predator))) {
+    } else if (is_stock_list(by_stock)) {
+        # Area by explicit stock(s)
+        table_defn <- c(table_defn, list(area = substitute(
+            named_vec_to_factor(x),
+            list(x = stock_common_areas(by_stock)))))
+    } else if (isTRUE(by_predator) || is.character(by_predator)) {
         # Area by predator
         table_defn <- c(table_defn, list(area = quote(named_vec_to_factor(predstock__areas))))
-    } else if (isTRUE(by_area)) {
+    } else if (is_stock_list(by_predator)) {
+        # Area by explicit predator(s)
+        table_defn <- c(table_defn, list(area = substitute(
+            named_vec_to_factor(x),
+            list(x = stock_common_areas(by_predator)))))
+    } else {
         stop("One of by_stock/by_predator should be set if by_area is set")
     }
 
@@ -197,7 +233,7 @@ g3_parameterized <- function(
     } else if (isTRUE(by_predator) || is.character(by_predator)) {
         # Use stock_prepend() to do stock substitutions
         out <- substitute(stock_prepend(predstock, out, name_part = name_part), list(out = out, name_part = name_part(by_predator)))
-    } else if (g3_is_stock(by_predator) || (is.list(by_predator) && all(sapply(by_predator, g3_is_stock)))) {  # Group by explicit predators
+    } else if (is_stock_list(by_predator)) {  # Group by explicit predators
         if (g3_is_stock(by_predator)) by_predator <- list(by_predator)
         out <- substitute(stock_prepend(predator_extra, out), list(out = out, predator_extra = stock_common_part(by_predator)))
     } else stop('Unknown by_predator parameter, should be FALSE, TRUE, a name_part or list of stocks')

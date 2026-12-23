@@ -214,7 +214,7 @@ g3_env$g3_cast_vector <- g3_native(r = function (x) x, cpp = quote(g3_cast_vecto
 g3_env$named_vec_to_factor <- function (vec) {
     uniq <- vec[!duplicated(vec)]
     # Default level name to number (the fallback should be irrelevant, but preserves position in the factor)
-    lvls <- seq_along(names(vec))
+    lvls <- seq_len(max(c(0L, uniq)))
     # Assign level names that we do know
     lvls[uniq] <- names(uniq)
     factor(names(vec), levels = lvls)
