@@ -253,3 +253,38 @@ ok_group("g3_quota_hockeyfleet: selectivity function preyprop_fs", local({
         1000 * (expectedssb / (expectedssb + 50)) ), "r$q_hf: expectedssb below btrigger, so scaling result")
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in)
 }))
+
+ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with median 1", local({
+    stocks <- list(g3_stock(c("st", "imm"), 0:10 * 10) |> g3s_age(1, 3))
+    q_hs <- g3_quota_hockeystick(stocks_fl, stocks)
+    actions <- list(
+        g3a_time(1990, 1991),
+        lapply(stocks, g3a_initialconditions_normalcv),
+        g3_step(g3_formula({
+            REPORT(q_hs)
+        }, q_hs = q_hs )),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood() )
+    model_fn <- g3_to_r(actions)
+
+    attr(model_fn, "parameter_template") |>
+        g3_init_val("*.K", 0.3) |>
+        g3_init_val("*.Linf", 80) |>
+        g3_init_val("*.t0", 0.2) |>
+        g3_init_val("*.lencv", 0.1) |>
+        g3_init_val("*.walpha", 0.01) |>
+        g3_init_val("*.wbeta", 3) |>
+        g3_init_val("fl.hs.trigger", 1e10) |>
+        g3_init_val("fl.hs.target", 0.2) |>
+        identity() -> params.in
+    q0 <- attr(model_fn(params.in), "q_hs")
+    ok(q0 > 0 && q0 < 0.2, "stddev = 0: Quota is the plain hockey-stick, below target")
+
+    params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.1)
+    set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hs")
+    # NB: The quota is drawn in each of the 2 steps, and the last one reported
+    set.seed(42) ; noise <- exp(rnorm(2, 0, 0.1))[[2]]
+    ok(ut_cmp_equal(q1, q0 * noise), "stddev = 0.1: Quota is multiplied by the noise, not exp(quota)")
+    qs <- vapply(1:2000, function (i) attr(model_fn(params.in), "q_hs"), numeric(1))
+    ok(abs(median(qs) / q0 - 1) < 0.02, paste0("stddev = 0.1: Noise has median ~1 (", signif(median(qs) / q0, 4), ")"))
+}))

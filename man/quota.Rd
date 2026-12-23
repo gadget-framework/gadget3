@@ -71,7 +71,7 @@ g3_quota(
     The maximum quota value to be returned, assuming the stock is healthy, and above \var{trigger}, see formula
   }
   \item{stddev}{
-    If > 0, then apply log-normal noise to the output quota.
+    If > 0, multiply the output quota by log-normal noise with median 1, i.e. \code{exp(rnorm(1, 0, stddev))}, as EqSim's \code{Fcv} with no autocorrelation.
   }
   \item{assess_f}{
     A formula that runs an assessment model & returns a quota. See vignette TODO:

@@ -53,9 +53,9 @@ g3_quota_hockeystick <- function (
             trigger = trigger,
             target = target ))
 
-    # If stddev provided, wrap in log-normal distribution
+    # If stddev provided, multiply by log-normal noise with median 1
     if (!(is.numeric(stddev) && stddev == 0)) out <- f_substitute(
-        quote( if (stddev > 0L) exp(rnorm(1, out - stddev**2 / 2, stddev))[[1]] else out ),
+        quote( if (stddev > 0L) out * exp(rnorm(1, 0, stddev))[[1]] else out ),
         list(
             stddev = stddev,
             out = out ))
