@@ -63,8 +63,8 @@ g3_to_r <- function(
                 for (i in seq_len(nrow(df))) {
                     # NB: as.character()ify each item in row, so we get the name in an area factor
                     # NB: gen_param_tbl_name() will remove trailing _exp, so we don't have to worry about it from this point on
-                    sub_param_name <- gen_param_tbl_name(as.character(x[[2]]), vapply(df[i,], as.character, character(1)))
-                    sub_param_tuple <- paste0(df[i,], collapse = ".")
+                    sub_param_name <- gen_param_tbl_name(as.character(x[[2]]), vapply(df[i,, drop = FALSE], as.character, character(1)))
+                    sub_param_tuple <- paste0(df[i,, drop = FALSE], collapse = ".")
 
                     scope[[paste0("..param:", sub_param_name)]] <<- structure(
                         substitute(stopifnot(p %in% names(param)), list(p = sub_param_name)),
