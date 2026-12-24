@@ -23,7 +23,7 @@ g3a_report_history(
         run_at = g3_action_order$report)
 
 g3a_report_detail(actions,
-    run_f = quote( g3_param('report_detail', optimise = FALSE, value = 1L,
+    run_f = quote( g3_param('report_detail', optimise = FALSE, value = 1L, type = "FLAG",
         source = "g3a_report_detail") == 1 ),
     abundance_run_at = g3_action_order$report_early,
     run_at = g3_action_order$report)

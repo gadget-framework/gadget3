@@ -42,7 +42,7 @@ g3l_abundancedistribution(
         report = FALSE,
         nll_breakdown = FALSE,
         weight = g3_parameterized(paste0(nll_name, "_weight"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood)
 
 g3l_catchdistribution(
@@ -58,7 +58,7 @@ g3l_catchdistribution(
         report = FALSE,
         nll_breakdown = FALSE,
         weight = g3_parameterized(paste0(nll_name, "_weight"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood)
 
 g3_distribution_preview(

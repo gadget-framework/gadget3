@@ -15,23 +15,26 @@ g3l_test_dummy_likelihood <- function (
 }
 
 # Should tests compare R model runs with (backend), for a test at (test_level)?
-# G3_TEST lists the backends to compare with, separated by ":", e.g. G3_TEST="tmb:tmb2":
+# G3_TEST lists the backends to compare with, separated by ":", e.g. G3_TEST="rtmb:tmb:tmb2":
+# - rtmb: RTMB, for tests at every test_level, as taping is quick
 # - tmb: TMB, for tests at test_level 1
 # - tmb2: TMB, for tests at test_level 2 as well, extra cases that only the full run needs
 # Unset or empty compares with nothing, so tests only run R
 ut_test_backend <- function (backend, test_level = 1) {
     g3_test <- strsplit(Sys.getenv("G3_TEST"), ":", fixed = TRUE)[[1]]
     g3_test <- g3_test[nzchar(g3_test)]
-    unknown <- setdiff(g3_test, c("tmb", "tmb2"))
+    unknown <- setdiff(g3_test, c("rtmb", "tmb", "tmb2"))
     if (length(unknown) > 0) stop("Unknown backends in G3_TEST: ", paste(unknown, collapse = ", "))
 
+    if (backend == "rtmb") return("rtmb" %in% g3_test)
     if (backend == "tmb") return(
         (test_level <= 1 && any(c("tmb", "tmb2") %in% g3_test)) ||
         (test_level <= 2 && "tmb2" %in% g3_test) )
     stop("Unknown backend: ", backend)
 }
 
-# Compare output of TMB & R model runs, when ut_test_backend("tmb", test_level)
+# Compare output of R model runs with TMB, and with RTMB, when
+# ut_test_backend() includes each at (test_level)
 ut_tmb_r_compare2 <- function (
         model_fn,
         model_cpp,
@@ -76,12 +79,6 @@ ut_tmb_r_compare2 <- function (
             tolerance = tolerance ), msg)
     }
 
-    if (!ut_test_backend("tmb", test_level)) {
-        writeLines(paste0("# skip: not running TMB tests at level ", test_level, ", G3_TEST=", Sys.getenv("G3_TEST")))
-        return()
-    }
-    work_dir <- Sys.getenv('G3_TEST_TMB_WORK_DIR', unset = getOption('gadget3.tmb.work_dir', default = tempdir()))
-
     if (is.data.frame(params)) {
         # Input params is already a parameter template
         param_template <- params
@@ -91,6 +88,37 @@ ut_tmb_r_compare2 <- function (
         param_template$value[names(params)] <- params
         param_template$random <- FALSE  # Comparing a fixed point, shouldn't be randomising anything since then par will use incorrect values
     }
+
+    if (!ut_test_backend("rtmb", test_level)) {
+        writeLines(paste0("# skip: not running RTMB tests, G3_TEST=", Sys.getenv("G3_TEST")))
+    } else if (!requireNamespace("RTMB", quietly = TRUE)) {
+        writeLines("# skip: RTMB not available")
+    } else {
+        # NB: model_cpp's actions, as tests may remove them from model_fn to
+        #     shorten output (e.g. inttest/codegeneration)
+        model_rtmb <- g3_to_rtmb(attr(model_cpp, 'actions'))
+        # NB: Tests change model data in environment(model_fn) (and model_data
+        #     for TMB), so copy it over. The generator is shared, so the names match
+        for (n in ls(environment(model_fn), all.names = TRUE)) {
+            if (n == 'parameter_template') next
+            if (!exists(n, envir = environment(model_rtmb), inherits = FALSE)) next
+            if (is.function(environment(model_fn)[[n]])) next
+            assign(n, environment(model_fn)[[n]], envir = environment(model_rtmb))
+        }
+        ut_rtmb_r_compare(
+            model_fn,
+            param_template,
+            model_rtmb = model_rtmb,
+            test_gr = test_gr,
+            skip_re = skip_re,
+            tolerance = tolerance )
+    }
+
+    if (!ut_test_backend("tmb", test_level)) {
+        writeLines(paste0("# skip: not running TMB tests at level ", test_level, ", G3_TEST=", Sys.getenv("G3_TEST")))
+        return()
+    }
+    work_dir <- Sys.getenv('G3_TEST_TMB_WORK_DIR', unset = getOption('gadget3.tmb.work_dir', default = tempdir()))
 
     if (gdbsource) {
         out_lines <- TMB::gdbsource(g3_tmb_adfun(model_cpp, param_template, compile_flags = c("-O0", "-g"), work_dir = work_dir, output_script = TRUE))
@@ -130,6 +158,122 @@ ut_tmb_r_compare2 <- function (
             val_test(n, TMBfn = dearray(model_tmb_report[[n]]), R = dearray(attr(r_result, n)))
         }
     }
+}
+
+# Compare g3_to_r() model (model_fn) with the same actions run through
+# g3_to_rtmb() & g3_tmb_adfun(): nll, reports & a finite gradient at
+# (params), and nll & taped reports at each of (points), lists of parameter
+# values to set.
+# (optimise) names parameters to also estimate, so AD values reach more of
+# the model. Give (model_rtmb) if the test changes model data in
+# environment(model_fn), and needs to do the same for RTMB. (test_gr) &
+# (skip_re) are as ut_tmb_r_compare2(), which also calls this. Only when
+# G3_TEST includes rtmb.
+# NB: The RTMB objective is taped at (params), so (points) check that it
+#     follows branches (e.g. empty length groups) when parameters change.
+#     Reports are compared both from obj$report(), and from a tape of reports
+#     (see rtmb_report_tape())
+ut_rtmb_r_compare <- function (
+        model_fn,
+        params,
+        points = list(),
+        optimise = character(0),
+        model_rtmb = g3_to_rtmb(attr(model_fn, 'actions')),
+        test_gr = TRUE,
+        skip_re = NULL,
+        tolerance = 1e-6 ) {
+    if (!ut_test_backend("rtmb")) {
+        writeLines(paste0("# skip: not running RTMB tests, G3_TEST=", Sys.getenv("G3_TEST")))
+        return(invisible(NULL))
+    }
+    if (!requireNamespace("RTMB", quietly = TRUE)) {
+        writeLines("# skip: RTMB not available")
+        return(invisible(NULL))
+    }
+    dearray <- function (x) {
+        if (is.logical(x)) x[] <- as.numeric(x)
+        attr(x, "desc") <- NULL
+        return(x)
+    }
+    if (!is.data.frame(params)) {
+        param_template <- attr(model_rtmb, 'parameter_template')
+        param_template$value[names(params)] <- params
+        params <- param_template
+    }
+    params[optimise, 'optimise'] <- TRUE
+
+    # NB: Random draws (e.g. projections) are made when taping, and fixed on
+    #     the tape after, so start every R run from the same RNG state
+    if (!exists(".Random.seed", envir = globalenv())) stats::runif(1)
+    rng_state <- get(".Random.seed", envir = globalenv())
+    rng_restore <- function () assign(".Random.seed", rng_state, envir = globalenv())
+    obj <- g3_tmb_adfun(model_rtmb, params, silent = TRUE)
+
+    rng_restore()
+    r_result <- model_fn(params)
+    unittest::ok(unittest::ut_cmp_equal(obj$fn(), as.vector(r_result), tolerance = tolerance), "RTMB and R nll match")
+    if (test_gr && !isTRUE(any(params$random))) {
+        # NB: As ut_tmb_r_compare2(), skipped with random effects, as gr() would optimise them
+        gr <- obj$gr()
+        unittest::ok(all(is.finite(gr)), "RTMB gradient is finite")
+    }
+    # NB: report() runs the model again, so draws again
+    rng_restore()
+    rtmb_report <- obj$report()
+    for (n in names(attributes(r_result))) {
+        if (!is.null(skip_re) && grepl(skip_re, n)) {
+            writeLines(paste0("# skip: RTMB and R match: ", n))
+            next
+        }
+        unittest::ok(unittest::ut_cmp_equal(
+            dearray(rtmb_report[[n]]),
+            dearray(attr(r_result, n)),
+            tolerance = tolerance ), paste0("RTMB and R match: ", n))
+    }
+
+    # NB: obj$report() runs the model again on plain numbers, and a report
+    #     that doesn't feed into nll isn't on the objective's tape, so neither
+    #     shows a report that's wrong while taping (e.g. an AD value that lost
+    #     its class). Compare reports from a tape of them too, as g3_tmb_fn() uses
+    # NB: Draw from the same RNG state as each R run. Draws that can't be made
+    #     again on a tape are made when taping, so need a tape for each run
+    report_tape <- rtmb_report_tape(model_rtmb, params)
+    taped_reports <- function (p) {
+        rng_restore()
+        if (!report_tape$fixed_draws) return(report_tape$eval(p))
+        rtmb_report_tape(model_rtmb, p, redrawable = FALSE)$eval(p)
+    }
+    for (n in report_tape$lost) {
+        unittest::ok(FALSE, paste0("RTMB taped and R match: ", n, ": AD value lost its class while taping"))
+    }
+    report_names <- as.character(setdiff(names(attributes(r_result)), report_tape$lost))
+    if (!is.null(skip_re)) report_names <- report_names[!grepl(skip_re, report_names)]
+    reports <- function (r) lapply(structure(report_names, names = report_names), function (n) dearray(r[[n]]))
+
+    taped <- reports(taped_reports(params))
+    r_rep <- reports(attributes(r_result))
+    for (n in report_names) {
+        unittest::ok(unittest::ut_cmp_equal(
+            taped[[n]],
+            r_rep[[n]],
+            tolerance = tolerance ), paste0("RTMB taped and R match: ", n))
+    }
+
+    for (i in seq_along(points)) {
+        p <- params
+        p$value[names(points[[i]])] <- points[[i]]
+        rng_restore()
+        r_p <- model_fn(p)
+        unittest::ok(unittest::ut_cmp_equal(
+            obj$fn(g3_tmb_par(p, include_random = FALSE)),
+            as.vector(r_p),
+            tolerance = tolerance ), paste0("RTMB and R nll match at point ", i))
+        if (length(report_names) > 0) unittest::ok(unittest::ut_cmp_equal(
+            reports(taped_reports(p)),
+            reports(attributes(r_p)),
+            tolerance = tolerance ), paste0("RTMB taped and R reports match at point ", i))
+    }
+    return(invisible(obj))
 }
 
 ut_cmp_code <- function(a, b, optimize = FALSE, model_body = FALSE) {

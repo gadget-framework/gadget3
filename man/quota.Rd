@@ -17,7 +17,11 @@ g3_quota_hockeystick(
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         trigger = g3_parameterized("hs.trigger", by_stock = predstocks),
         target = g3_parameterized("hs.target", by_stock = predstocks),
+        lim = 0,
+        min = 0,
+        drop = 0,
         stddev = g3_parameterized("hs.stddev", by_stock = predstocks, value = 0),
+        rho = g3_parameterized("hs.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1),
         unit = c("harvest-rate-year", "biomass-year", "individuals-year") )
 
 g3_quota_hockeyfleet(
@@ -26,7 +30,11 @@ g3_quota_hockeyfleet(
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         btrigger = g3_parameterized("hf.btrigger", by_stock = predstocks),
         harvest_rate = g3_parameterized("hf.harvest_rate", by_stock = predstocks),
-        stddev = g3_parameterized("hf.stddev", by_stock = predstocks, value = 0) )
+        lim = 0,
+        min = 0,
+        drop = 0,
+        stddev = g3_parameterized("hf.stddev", by_stock = predstocks, value = 0),
+        rho = g3_parameterized("hf.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1) )
 
 g3_quota_assess(
         predstocks,
@@ -70,8 +78,24 @@ g3_quota(
   \item{target, harvest_rate}{
     The maximum quota value to be returned, assuming the stock is healthy, and above \var{trigger}, see formula
   }
+  \item{lim, min, drop}{
+    Shape of the rule below \var{trigger}, as FLR's \code{mse::hockeystick.hcr()}:
+    the quota falls linearly from \var{target} at \var{trigger} to \var{min} at \var{lim}, and is \var{min} below \var{lim}.
+    Below \var{drop}, the quota is \var{min} whatever the rule says, e.g. zero catch below Blim.
+    All default to a plain 0, i.e. the plain hockey-stick, linear to 0 at no spawning stock, with no extra parameters.
+    \var{lim} should be below \var{trigger}. See "Advice rules" in details for examples.
+  }
   \item{stddev}{
-    If > 0, then apply log-normal noise to the output quota.
+    Advice error: if > 0, multiply the output quota by log-normal noise with median 1, \eqn{e^{\epsilon_y}}.
+    \var{stddev} is the marginal standard deviation of \eqn{\epsilon_y}, i.e. of the errors themselves,
+    rather than the conditional standard deviation of each year's innovation, see details.
+    Defaults to 0, i.e. no advice error.
+    The noise is drawn at the start of each projection year whatever \var{stddev} is.
+    A plain \code{stddev = 0} adds no noise and draws nothing.
+  }
+  \item{rho}{
+    Autocorrelation of the advice error from one year to the next, between 0 and 1.
+    Has no effect while \var{stddev} is 0.
   }
   \item{assess_f}{
     A formula that runs an assessment model & returns a quota. See vignette TODO:
@@ -123,7 +147,70 @@ g3_quota(
 
     \describe{
       \item{quota_\var{quota_name}__var}{A vector of quota values, one per \emph{fishing year} in your model, see \code{quota_hockeyfleet_trawl__var} in example below}
+      \item{quota_hockeystick_\var{stocks}__err}{The current advice error (log scale) of \code{\link{g3_quota_hockeystick}} / \code{\link{g3_quota_hockeyfleet}}, 0 outside projections}
     }
+  }
+
+  \subsection{Advice error}{
+    \code{\link{g3_quota_hockeystick}} and \code{\link{g3_quota_hockeyfleet}} draw their advice error at the start of each projection year,
+    whatever \var{stddev} is, so the number of random draws in a projection doesn't depend on it.
+    Runs with and without advice error then use the same random numbers for e.g. projected recruitment,
+    as EqSim uses the same draws for each F.
+    To compare such runs, keep \var{stddev} as a parameter and set it to 0, e.g. \code{g3_init_val(params, "*.hf.stddev", 0)}.
+    Passing a plain \code{stddev = 0} adds no noise code and no draws, for models that never want advice error.
+
+    The error is an AR(1) process on the log scale, as EqSim's \code{Ferr}:
+    \deqn{\epsilon_1 = \sigma z_1, \quad \epsilon_y = \rho \epsilon_{y-1} + \sqrt{1 - \rho^2} \sigma z_y}
+    where \eqn{z_y} are standard normal, \eqn{\sigma} is \var{stddev} and \eqn{\rho} is \var{rho}.
+    The first projection year draws from the stationary distribution, so every year's error has standard deviation \eqn{\sigma}.
+
+    So \var{stddev} is the marginal standard deviation of the errors (WKMSYREF4's \eqn{\sigma_m}),
+    and \eqn{\sqrt{1 - \rho^2} \sigma} is the conditional standard deviation of each year's innovation, \eqn{\sqrt{1 - \rho^2} \sigma z_y} (\eqn{\sigma_c}).
+    In terms of residuals: the marginal standard deviation is that of the deviations \eqn{log(F_{realised} / F_{advised})}
+    (as of recruitment residuals from a stock-recruitment fit),
+    and the conditional standard deviation is the residual standard deviation of an AR(1) fitted to those deviations, e.g. EqSim's \code{Fcv}.
+
+    The ICES default advice error (WKMSYREF4, ICES CM 2015/ACOM:58, section 4.1.1) is \code{stddev = 0.233, rho = 0.423},
+    the standard deviation and autocorrelation of \eqn{log(F_{realised} / F_{advised})}.
+    It is the same error as EqSim's \code{Fcv = 0.212, Fphi = 0.423}, as \code{Fcv} is the conditional standard deviation, \eqn{0.233 \sqrt{1 - 0.423^2}}.
+    Stocks with their own estimates should use those.
+    Following ICES guidelines, Flim and MSY Btrigger are calculated with \code{stddev = 0}.
+
+    These values are an error on F. A harvest rate \eqn{h}, e.g. from \code{\link{g3_quota_hockeyfleet}}, is multiplied by the error itself,
+    as an error in an assessed biomass would with a rule defined on the harvest rate, e.g. Iceland's.
+    With fishing before natural mortality, \eqn{h = 1 - e^{-F}}, so an error of \eqn{\sigma_F} on F is an error on \eqn{h} of about
+    \deqn{\sigma_h = \sigma_F \frac{F e^{-F}}{1 - e^{-F}}}
+    e.g. \code{stddev = 0.208} for the ICES default at \eqn{h = 0.2}, 0.221 at \eqn{h = 0.1} and 0.179 at \eqn{h = 0.4}.
+    \var{rho} is unchanged.
+  }
+
+  \subsection{Advice rules}{
+    \var{lim}, \var{min} and \var{drop} give the advice rules WKREBUILD2 (ICES 2023, section 5.2) compared,
+    here for a harvest-rate quota with Blim set as \code{hf.blim}:
+
+    \describe{
+      \item{HCR_1, the ICES MSY advice rule, linear to 0 at no spawning stock}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks)}, the default.
+      }
+      \item{HCR_2, as HCR_1 but zero catch below Blim}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks, drop = g3_parameterized("hf.blim", by_stock = fleets))}
+      }
+      \item{HCR_3, linear from Btrigger to zero at Blim, zero below}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks, lim = g3_parameterized("hf.blim", by_stock = fleets))}
+      }
+      \item{HCR_4, linear from Btrigger to 0.2 of the target at Blim, constant below}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks, lim = g3_parameterized("hf.blim", by_stock = fleets), min = g3_parameterized("hf.harvest_rate", by_stock = fleets, scale = 0.2))}
+      }
+    }
+
+    Blim is then set alongside the other parameters, e.g. \code{g3_init_val(params, "*.hf.blim", 1e6)}.
+    WKREBUILD2's rules, as ICES's and EqSim's, are defined on F.
+    With a harvest-rate quota the rule is linear in the harvest rate instead,
+    so below \var{trigger} it fishes a little less than the same rule on F, e.g. at half of the trigger with a target F of 0.8,
+    \eqn{-log(1 - 0.5 (1 - e^{-0.8})) = 0.32} rather than 0.4.
+    At and above \var{trigger} the two agree.
+
+    The advice error (\var{stddev}) applies to the rule's result, so a quota of 0 stays 0.
   }
 
   \subsection{Fishing year}{
@@ -156,7 +243,17 @@ g3_quota(
 }
 
 \seealso{
-  \code{\link{g3a_predate_catchability_project}}
+  \code{\link{g3a_predate_catchability_project}},
+
+  ICES (2015) \href{https://archimer.ifremer.fr/doc/00308/41964/41233.pdf}{Report of the Workshop to consider FMSY ranges for stocks in ICES categories 1 and 2 in Western Waters (WKMSYREF4)}, ICES CM 2015/ACOM:58, section 4.1.1, for the default advice error,
+
+  ICES (2021) \href{https://doi.org/10.17895/ices.advice.7891}{ICES fisheries management reference points for category 1 and 2 stocks}, ICES Technical Guidelines, for when advice error is included,
+
+  EqSim, \code{eqsim_run()} in the \href{https://github.com/ices-tools-prod/msy}{msy} package, whose \code{Fcv} / \code{Fphi} advice error the AR(1) error follows,
+
+  ICES (2023) \href{https://doi.org/10.17895/ices.pub.24763293}{Workshop on guidelines and methods for the design and evaluation of rebuilding plans for category 1-2 stocks (WKREBUILD2)}, ICES Scientific Reports 5:112, section 5.2, for the advice rules,
+
+  \code{hockeystick.hcr()} in FLR's \href{https://github.com/flr/mse}{mse} package, whose \var{lim}, \var{min} and \var{drop} these follow
 }
 
 \value{
@@ -165,10 +262,11 @@ g3_quota(
 
     \deqn{SS = \sum^{preys}_{p}{S_p N_p}} ... if unit = \code{"individuals-year"}
     \deqn{SS = \sum^{preys}_{p}{S_p N_p W_p}} ... otherwise
-    \deqn{Tg {min}(\frac{SS}{Tr}, 1)}
+    \deqn{Mn + (Tg - Mn) {min}({max}(\frac{SS - Lm}{Tr - Lm}, 0), 1)} ... or \eqn{Mn} if \eqn{SS < Dr}
     \describe{
       \item{\eqn{Tg}}{Target consumption, provided by \var{target} argument, by default the \code{hs.target} parameter}
       \item{\eqn{Tr}}{Trigger biomass / harvest-rate / individuals, provided by \var{trigger} argument, by default the \code{hs.trigger} parameter}
+      \item{\eqn{Lm}, \eqn{Mn}, \eqn{Dr}}{\var{lim}, \var{min} and \var{drop}, all 0 by default}
       \item{\eqn{SS}}{Spawning Stock (SS) in biomass / individuals}
       \item{\eqn{S_{p}}}{Suitable proportion of prey \eqn{p}, as decided by \var{preyprop_fs}}
       \item{\eqn{N_p}}{Total abundance of prey \eqn{p}}

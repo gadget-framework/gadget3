@@ -37,6 +37,15 @@
       \item{random}{Initial random setting in parameter_template. Default FALSE}
       \item{lower}{Initial lower setting in parameter_template. Default NA}
       \item{upper}{Initial upper setting in parameter_template. Default NA}
+      \item{type}{Initial type in parameter_template, with parts separated by \code{:}. Default empty.
+        \describe{
+          \item{LOG}{The parameter is given on a log scale when estimated}
+          \item{FLAG}{The model makes decisions on the parameter (e.g. \var{project_years}),
+            in \code{if()} or as an integer, so it can't be estimated.
+            A \code{\link{g3_to_rtmb}} objective gives it to the model as a plain number.
+            Give an integer \var{value} if it should stay an integer}
+        }
+      }
   }
 
   For example, \code{g3_param("ling.Linf")} will register a scalar parameter

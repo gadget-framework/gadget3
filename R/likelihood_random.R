@@ -20,7 +20,7 @@ g3l_random_dnorm <- function (
         period = 'auto',
         nll_breakdown = FALSE,
         weight = g3_parameterized(paste0(nll_name, "_weight"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood) {
     stopifnot(period %in% c('year', 'step', 'single', 'auto'))
     stopifnot(is.logical(log_f))
@@ -67,7 +67,7 @@ g3l_random_walk <- function (
         period = 'auto',
         nll_breakdown = FALSE,
         weight = g3_parameterized(paste0(nll_name, "_weight"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood) {
     stopifnot(period %in% c('year', 'step', 'single', 'auto'))
     stopifnot(is.logical(log_f))

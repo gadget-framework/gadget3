@@ -68,5 +68,21 @@ ok(ut_cmp_equal(
     r$trace_timings[,"total"] / 22,
     r$trace_timings[,"mean"]), "trace_timings: total & mean match")
 
-# NB: Arrays only roughly match, obviously timing should be different
-gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, tolerance = 1e-2)
+# NB: Timings differ between backends, so compare the other reports, then
+#     check each backend's timings are consistent
+gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in, skip_re = "^trace_timings$")
+
+timings_ok <- function (tt, backend) {
+    ok(ut_cmp_identical(dimnames(tt), dimnames(r$trace_timings)), paste0(backend, " trace_timings: Same actions as R"))
+    ok(all(tt[,"min"] <= tt[,"mean"]), paste0(backend, " trace_timings: min less than mean"))
+    ok(all(tt[,"mean"] <= tt[,"max"]), paste0(backend, " trace_timings: mean less than max"))
+    ok(ut_cmp_equal(
+        tt[,"total"] / 22,
+        tt[,"mean"]), paste0(backend, " trace_timings: total & mean match"))
+}
+if (gadget3:::ut_test_backend("rtmb") && requireNamespace("RTMB", quietly = TRUE)) {
+    timings_ok(g3_tmb_adfun(g3_to_rtmb(full_actions), params.in, silent = TRUE)$report()$trace_timings, "RTMB")
+}
+if (gadget3:::ut_test_backend("tmb")) {
+    timings_ok(g3_tmb_adfun(model_cpp, params.in, silent = TRUE)$report()$trace_timings, "TMB")
+}

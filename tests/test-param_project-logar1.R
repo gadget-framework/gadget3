@@ -103,7 +103,7 @@ ok(ut_cmp_equal(
         tail(log(r$proj_logar1_stst_rec__lvar), -1) -
         0.8 * head(log(r$proj_logar1_stst_rec__lvar), -1) -
         0.2 * log(params.in["stst.rec.proj.logar1.level", "value"][[1]]),
-        0 - exp(2*-params.in["stst.rec.proj.logar1.stddev", "value"][[1]]) / 2,
+        0 - exp(2*-params.in["stst.rec.proj.logar1.stddev", "value"][[1]]) / (2 * (1 + 0.8)),
         params.in["stst.rec.proj.logar1.stddev", "value"][[1]],
         1 ))),
     tolerance = 1e7), "r$proj_logar1_stst_rec__nll: Consistent with proj_logar1_stst_rec__lvar, level not accounted for")
@@ -143,7 +143,7 @@ ok(ut_cmp_equal(
         tail(r$proj_logar1_stst_rec__lvar, -1) -
         0.8 * head(r$proj_logar1_stst_rec__lvar, -1) -
         0.2 * log(params.in["stst.rec.proj.logar1.level", "value"][[1]]),
-        0 - exp(2*-params.in["stst.rec.proj.logar1.stddev", "value"][[1]]) / 2,
+        0 - exp(2*-params.in["stst.rec.proj.logar1.stddev", "value"][[1]]) / (2 * (1 + 0.8)),
         params.in["stst.rec.proj.logar1.stddev", "value"][[1]],
         1 ))),
     tolerance = 1e7), "r$proj_logar1_stst_rec__nll: Consistent with proj_logar1_stst_rec__lvar")
@@ -173,7 +173,7 @@ ok_group("from_year_f / to_year_f mode", local({ ##############################
             g3a_spawn_recruitment_hockeystick(
                 r0 = g3_param_project(
                     "rec",
-                    g3_param_project_logar1(from_year_f = g3_parameterized("pool_from", value = 1992L, optimise = FALSE)),
+                    g3_param_project_logar1(from_year_f = g3_parameterized("pool_from", value = 1992L, type = "FLAG", optimise = FALSE)),
                     random = FALSE,
                     scale = "rec.scalar",
                     by_stock = stocks_st,
@@ -230,7 +230,16 @@ ok_group("from_year_f / to_year_f mode", local({ ##############################
     lvl <- log(mean(exp(v[pool_years])))
     ok(ut_cmp_equal(
         as.vector(r$proj_logar1_stst_rec__nll),
-        as.vector(c(0, -dnorm(tail(v, -1) - 0.5 * head(v, -1) - (1 - 0.5) * lvl, -0.2^2 / 2, 0.2, log = TRUE))),
+        as.vector(c(0, -dnorm(tail(v, -1) - 0.5 * head(v, -1) - (1 - 0.5) * lvl, -0.2^2 / (2 * (1 + 0.5)), 0.2, log = TRUE))),
         tolerance = 1e-7 ), "proj_logar1_stst_rec__nll: Level is the (log arithmetic) mean of pool years")
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in)
+}))
+
+ok_group("Projected values have mean level, whatever phi", local({
+    project_logar1 <- environment(g3_param_project_logar1()$project)$g3_param_project_logar1
+    for (phi in c(0, 0.423, 0.8)) {
+        set.seed(10)
+        v <- exp(project_logar1(rep(NaN, 2e5), phi, log(0.5), log(1)))
+        ok(abs(mean(v) - 1) < 0.03, paste0("phi = ", phi, ": mean of projected values ~1 (", signif(mean(v), 4), ")"))
+    }
 }))

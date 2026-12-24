@@ -102,4 +102,6 @@ ok_group("g3a_migrate", {
     }
 
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
+    # NB: Estimate the proportions, so g3a_migrate_normalize() gets AD values
+    gadget3:::ut_rtmb_r_compare(model_fn, params, optimise = c("migrate_spring", "migrate_winter"))
 })

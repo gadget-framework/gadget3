@@ -176,7 +176,7 @@ g3a_report_history <- function (
 
 g3a_report_detail <- function (actions,
     # NB: We could in theory remove report_detail, but g3_fit looks for it in params
-    run_f = quote( g3_param('report_detail', optimise = FALSE, value = 1L,
+    run_f = quote( g3_param('report_detail', optimise = FALSE, value = 1L, type = "FLAG",
         source = "g3a_report_detail") == 1 ),
     abundance_run_at = g3_action_order$report_early,
     run_at = g3_action_order$report) {

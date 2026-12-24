@@ -124,3 +124,42 @@ ok_group("Catchability", {
     }
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params)
 })
+
+ok_group("g3a_predate_catchability_quotafleet: Quota follows biomass across thresholds on a tape", {
+    prey <- g3_stock("prey_t", seq(1, 10)) |> g3s_age(1, 3)
+    fl <- g3_fleet("fleet_tiers")
+    actions <- list(
+        g3a_time(2000, 2002),
+        # NB: Biomass is 30 * init.scalar, so 2 / 5 / 10 is in the low / mid / high tier
+        gadget3:::g3a_initialconditions_manual(prey,
+            ~g3_param("init.scalar", value = 2, optimise = TRUE, lower = 0.1, upper = 100) + 0 * stock__midlen,
+            ~1),
+        g3a_predate_fleet(fl, list(prey), suitabilities = list(prey_t = 1),
+            catchability_f = g3a_predate_catchability_quotafleet(
+                data.frame(biomass = c(100, 200, Inf), quota = I(list(
+                    ~g3_param("quota.low", value = 0.01),
+                    ~g3_param("quota.mid", value = 0.05),
+                    ~g3_param("quota.high", value = 0.2) ))),
+                E = 1)),
+        g3_formula({ nll <- nll + sum(prey_t__num) }),
+        gadget3:::g3l_test_dummy_likelihood() )
+    model_fn <- g3_to_r(actions)
+    model_cpp <- g3_to_tmb(actions)
+    params <- attr(model_cpp, "parameter_template")
+
+    # NB: Each tier gives a different nll, so the test sees which quota was used
+    nll_at <- function (s) { p <- params ; p$value$init.scalar <- s ; as.vector(model_fn(p)) }
+    ok(length(unique(round(vapply(c(2, 5, 10), nll_at, numeric(1)), 6))) == 3, "R gives a different nll in each tier")
+
+    # NB: Taped in the low tier, evaluated in the others
+    gadget3:::ut_rtmb_r_compare(model_fn, params, points = list(
+        list(init.scalar = 5),
+        list(init.scalar = 10) ))
+    if (gadget3:::ut_test_backend("tmb")) {
+        obj <- g3_tmb_adfun(model_cpp, params, silent = TRUE)
+        for (s in c(5, 10)) {
+            p <- params ; p$value$init.scalar <- s
+            ok(ut_cmp_equal(obj$fn(g3_tmb_par(p)), nll_at(s)), paste0("TMB nll follows the tier at init.scalar = ", s))
+        }
+    }
+})

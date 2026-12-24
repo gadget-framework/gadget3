@@ -81,6 +81,9 @@ ok(ut_cmp_equal(
     end = NULL ), "proj_ar1_stst_rec__var: Settles to loglevel in projection, regardless of initial value")
 
 gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in)
+# NB: Estimate stddev (0, so the minimum stddev applies), phi & level, so under RTMB they're AD values
+gadget3:::ut_rtmb_r_compare(model_fn, params.in, optimise = c(
+    "stst.rec.proj.ar1.stddev", "stst.rec.proj.ar1.phi", "stst.rec.proj.ar1.level" ))
 
 ok_group("With noise, no projection") #########################################
 
@@ -177,7 +180,7 @@ ok_group("from_year_f / to_year_f mode", local({ ##############################
             g3a_spawn_recruitment_hockeystick(
                 r0 = g3_param_project(
                     "rec",
-                    g3_param_project_ar1(from_year_f = g3_parameterized("pool_from", value = 1992L, optimise = FALSE)),
+                    g3_param_project_ar1(from_year_f = g3_parameterized("pool_from", value = 1992L, type = "FLAG", optimise = FALSE)),
                     random = FALSE,
                     scale = "rec.scalar",
                     by_stock = stocks_st,

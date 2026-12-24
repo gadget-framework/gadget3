@@ -46,4 +46,4 @@ regression_linear <- g3_native(r = function (N, I, fixed_intercept, fixed_slope)
     out(1) = intercept;
     out(2) = slope;
     return out;
-}', depends = c('avoid_zero'))
+}', depends = c('avoid_zero', 'is.finite', 'mean'))

@@ -15,11 +15,60 @@ g3_env$lgamma_vec <- g3_native(r = quote(lgamma), cpp = '
    }
 ')
 
+# is.nan() / is.finite(), which models use to find e.g. values to project, or
+# time steps a model didn't reach. g3_to_tmb() translates them itself, so
+# cpp is just their name.
+# NB: RTMB only allows is.nan() / is.finite() of AD values with comparisons
+#     "allow"ed. As in C++ (asDouble()), the answer is decided when taping
+g3_env$is.nan <- g3_native(r = quote(is.nan), cpp = quote(is.nan), rtmb = function (x) {
+    tapeconfig <- RTMB::TapeConfig()
+    RTMB::TapeConfig(comparison = "allow")
+    on.exit(RTMB::TapeConfig(tapeconfig))
+    base::is.nan(x)
+})
+g3_env$is.finite <- g3_native(r = quote(is.finite), cpp = quote(is.finite), rtmb = function (x) {
+    tapeconfig <- RTMB::TapeConfig()
+    RTMB::TapeConfig(comparison = "allow")
+    on.exit(RTMB::TapeConfig(tapeconfig))
+    base::is.finite(x)
+})
+
+# mean(), which e.g. projections use to pool values
+# NB: RTMB's mean() isn't AD-aware. sum() / length() is, and gives NaN for no
+#     values, as mean() does
+g3_env$mean <- g3_native(r = quote(mean), cpp = quote(mean), rtmb = function (x) {
+    sum(x) / length(x)
+})
+
+# rnorm() / runif(), which models use to draw e.g. projected values. In R & TMB,
+# their usual functions
+# NB: RTMB's rnorm() can't take AD values for mean & sd, so scale standard
+#     normals, which gives the same values as rnorm(n, mean, sd). A tape of
+#     reports draws them with DataEval(), so each evaluation after
+#     force.update() can draw again (see rtmb_report_tape())
+g3_env$rnorm <- g3_native(r = quote(rnorm), cpp = quote(rnorm), rtmb = function (n, mean = 0, sd = 1) {
+    z <- if (is.null(rtmb_reports) || !rtmb_reports$redrawable || n == 0) {
+        stats::rnorm(n)
+    } else {
+        RTMB::DataEval(function () stats::rnorm(n))
+    }
+    mean + sd * z
+})
+# NB: A uniform draw decides e.g. which years bootstrap projections copy, so a
+#     tape can't draw it again. A tape of reports notes it was made
+g3_env$runif <- g3_native(r = quote(runif), cpp = quote(runif), rtmb = function (n, min = 0, max = 1) {
+    if (!is.null(rtmb_reports)) rtmb_reports$fixed_draws <- TRUE
+    stats::runif(n, min, max)
+})
+
 # Add R definition for TMB-native logspace_add
+# NB: pmax() / pmin() compare their arguments, which RTMB won't do for AD
+#     values, so use RTMB's logspace_add (an atomic, as TMB's is)
 g3_env$logspace_add <- g3_native(r = function(a,b) {
     # https://github.com/kaskr/adcomp/issues/7#issuecomment-642559660
     pmax(a, b) + log1p(exp(pmin(a,b) - pmax(a, b)))
-}, cpp = list(quote(logspace_add), "Type", "Type"))  # TMB-native, but arguments have to be cast to Type
+}, cpp = list(quote(logspace_add), "Type", "Type"),  # TMB-native, but arguments have to be cast to Type
+rtmb = quote(logspace_add))
 
 # NB: We have to have avoid_zero in our namespace so CMD check doesn't complain about it's use
 #     in surveyindices_linreg(). Maybe g3_env should just go away and use the package
@@ -68,12 +117,22 @@ g3_env$REPORT <- g3_native(r = function(var) {
     var_name <- as.character(sys.call()[[2]])
     # Strip attributes from nll, so we don't make recursive structure
     attr(nll, var_name) <<- if (var_name == 'nll') as.vector(var) else var
-}, cpp = quote(REPORT))
+}, cpp = quote(REPORT), rtmb = function(var) {
+    var_name <- as.character(sys.call()[[2]])
+    # NB: rtmb_reports is set while rtmb_report_tape() records a tape of
+    #     reports, otherwise report through RTMB, which only records inside
+    #     RTMB::MakeADFun() (see g3_to_rtmb())
+    if (is.null(rtmb_reports)) {
+        do.call(RTMB::REPORT, list(as.symbol(var_name)), envir = parent.frame())
+    } else {
+        rtmb_reports$values[[var_name]] <- var
+    }
+})
 
 # Placeholder definition for ADREPORT in R
 g3_env$ADREPORT <- g3_native(r = function(...) {
     # NB: No ADREPORT functionality available in R
-}, cpp = quote(ADREPORT))
+}, cpp = quote(ADREPORT), rtmb = quote(ADREPORT))
 
 # Rprintf equivalent for R
 g3_env$Rprintf <- g3_native(r = function(...) {
@@ -113,7 +172,16 @@ g3_env$assert_msg <- g3_native(r = function(expr, message) {
 # Use TMB's "asDouble" as an equivalent for as.numeric
 g3_env$as.numeric <- g3_native(r = quote(as.numeric), cpp = list(quote(asDouble), NULL))
 # NB: It's as*_*integer, since as.integer won't be valid C++
-g3_env$as_integer <- g3_native(r = quote(as.integer), cpp = '[](Type v) -> int {
+# NB: Under RTMB, as.integer() of an AD value loses its link to the tape: an
+#     estimated value is fixed at its value when taping (with a warning), a
+#     constant one becomes NA. Integers pass through, e.g. a FLAG parameter
+g3_env$as_integer <- g3_native(r = quote(as.integer), rtmb = function (v) {
+    if (is.integer(v)) return(v)
+    if (inherits(v, "advector")) stop(
+        "as_integer() can't make an integer of an AD value, mark the parameter as a FLAG: ",
+        deparse1(sys.call()), call. = FALSE)
+    as.integer(v)
+}, cpp = '[](Type v) -> int {
     return std::floor(asDouble(v));
 }')
 
@@ -141,9 +209,10 @@ g3_env$as_numeric_vec <- g3_native(r = function (x) x, cpp = '[](vector<Type> x)
 g3_env$ratio_add_pop <- g3_native(r = function(orig_vec, orig_amount, new_vec, new_amount) {
     total <- orig_amount + new_amount
     out <- (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(total)
-    empty <- which(total == 0)
-    if (length(empty) > 0) out[empty] <- rep_len(orig_vec, length(out))[empty]
-    out
+    # NB: Which cells are empty depends on parameters, so select with the
+    #     comparison on the tape (0/1). This relies on TapeConfig(comparison = "tape")
+    empty <- total == 0
+    empty * rep_len(orig_vec, length(out)) + (1 - empty) * out
 }, cpp = '
 template<typename T, TYPE_IS_SCALAR(T)>
 T __fn__(T orig_vec, T orig_amount, T new_vec, T new_amount) {
@@ -170,6 +239,23 @@ template<typename T, TYPE_IS_SCALAR(T)>
 vector<T> __fn__(vector<T> orig_vec, vector<T> orig_amount, vector<T> new_vec, vector<T> new_amount) {
     return (orig_vec * orig_amount + new_vec * new_amount) / avoid_zero(orig_amount + new_amount);
 }*/', depends = c('avoid_zero'))
+
+# (if_lt) where (x) < (threshold), otherwise (otherwise), with the comparison
+# on the tape, so the choice follows (x) as parameters change, e.g. which
+# quota applies at the current biomass
+# NB: TMB evaluates both branches of a CondExp, and RTMB's version multiplies
+#     by the comparison (0/1), so neither branch should be NaN or Inf
+g3_env$select_lt <- g3_native(r = function (x, threshold, if_lt, otherwise) {
+    if (x < threshold) if_lt else otherwise
+}, rtmb = function (x, threshold, if_lt, otherwise) {
+    lt <- x < threshold
+    if (!inherits(lt, "advector")) return(if (lt) if_lt else otherwise)
+    # NB: RTMB's ifelse() needs a plain test, so select with the comparison on
+    #     the tape (0/1). This relies on TapeConfig(comparison = "tape")
+    lt * if_lt + (1 - lt) * otherwise
+}, cpp = '[](Type x, Type threshold, Type if_lt, Type otherwise) -> Type {
+    return CppAD::CondExpLt(x, threshold, if_lt, otherwise);
+}')
 
 g3_env$nonconform_add <- g3_native(r = function (base_ar, extra_ar) {
     dim(extra_ar) <- NULL

@@ -59,6 +59,7 @@ g3_tmb_relist(parameters, par)
   }
   \item{cpp_code}{
     cpp_code as produced by \var{g3_to_tmb}.
+    \code{g3_tmb_adfun} & \code{g3_tmb_fn} also take a model from \code{\link{g3_to_rtmb}}, see Details.
   }
   \item{parameters, def.parameters}{
     Parameter table as produced by \code{attr(g3_to_tmb(...), 'parameter_template')},
@@ -95,6 +96,7 @@ g3_tmb_relist(parameters, par)
   }
   \item{...}{
     Any other options handed directly to \link[TMB:MakeADFun]{MakeADFun}
+    (\code{RTMB::MakeADFun} for a \code{\link{g3_to_rtmb}} model)
     or \code{\link{g3_tmb_adfun}} (for \code{\link{g3_tmb_fn}}).
   }
 }
@@ -107,6 +109,27 @@ g3_tmb_relist(parameters, par)
 
     If \link[TMB:MakeADFun]{MakeADFun} is crashing your R session, then you can use \var{output_script} to run
     in a separate R session. Use this with \link[TMB:gdbsource]{gdbsource} to debug your model.
+
+    Given a \code{\link{g3_to_rtmb}} model, \code{g3_tmb_adfun} tapes it with \code{RTMB::MakeADFun} instead.
+    The parameters with \var{optimise} or \var{random} set become RTMB's parameters, the \var{random} ones
+    as random effects. As with TMB, \var{LOG} parameters are on the log scale, and they are named as
+    \code{\link{g3_tmb_par}} names them, so the other \code{g3_tmb_*} functions work with the result.
+    As with TMB, all other parameters are fixed at their value in \var{parameters} with \code{map},
+    so are AD constants on the tape, and the model can't make decisions on them.
+    Parameters with \var{FLAG} in their \var{type} (e.g. \var{project_years}, likelihood weights)
+    are instead given to the model as plain numbers, so it can make decisions on them, and
+    can't have \var{optimise} or \var{random} set. A FLAG whose value in the model's parameter template
+    is an integer is converted back to one, so has to be a whole number.
+    The differences from TMB are:
+    \itemize{
+      \item \var{compile_flags}, \var{work_dir}, \var{output_script} & \var{compile_args} are only for TMB,
+        and are an error if given
+      \item There is no objective without derivatives, so \code{type = "Fun"} is an error.
+        For repeated model runs, use \code{\link{g3_tmb_fn}}, for a single run \code{\link{g3_to_r}} with the same actions
+      \item Random draws (e.g. projections) are made when taping, and are fixed for the life of the objective.
+        \code{obj$report()} runs the model again, so draws again
+      \item Use \code{RTMB::sdreport} rather than \code{TMB::sdreport}
+    }
   }
   \subsection{g3_tmb_fn}{
     Wraps \code{\link{g3_tmb_adfun}} to produce a function suitable for single model runs or projection, like \code{\link{g3_to_r}}.
@@ -114,6 +137,24 @@ g3_tmb_relist(parameters, par)
 
     Internally it uses \code{obj.fn$simulate}, so the R RNG is updated after the run is finished
     (i.e. successive runs will produce different answers).
+
+    Given a \code{\link{g3_to_rtmb}} model, \code{g3_tmb_fn} records a tape whose outputs are every
+    \code{\link{REPORT}}ed value, rather than the nll, and evaluates that for each call.
+    Every parameter but FLAGs (see \code{\link{g3_param}}) is an input to the tape, so can change between calls.
+    FLAGs (e.g. \var{project_years}, likelihood weights) are fixed on the tape, so when a call changes one,
+    the model is taped again.
+    \itemize{
+      \item Recording the tape takes about as long as \code{g3_tmb_adfun}, and each call is then much quicker than
+        a \code{\link{g3_to_r}} model. For a single run, a \code{\link{g3_to_r}} model is quicker
+      \item Each call draws from R's random state as a \code{\link{g3_to_r}} model would,
+        so successive calls give different projections, and \code{set.seed()} gives the same ones. Draws that decide which values are used, such as which
+        years \code{\link{g3_param_project_bootstrap}} copies, can't be made again on a tape,
+        so with these the model is taped again for each call
+      \item Which values are \code{NaN} or finite is decided when taping, so changing an input so that this changes
+        gives wrong answers
+      \item As for \code{g3_tmb_adfun}, a decision on a parameter that isn't a FLAG is an error
+      \item A report whose AD value loses its class while taping can't come from the tape, and is an error
+    }
   }
 }
 
@@ -127,7 +168,7 @@ g3_tmb_relist(parameters, par)
     }
     Use e.g. \code{attr(cpp_code, 'parameter_template')} to retrieve them.
   }
-  \subsection{g3_tmb_adfun}{An ADFun as produced by TMB's \link[TMB:MakeADFun]{MakeADFun}, or location of temporary script if \var{output_script} is TRUE}
+  \subsection{g3_tmb_adfun}{An ADFun as produced by TMB's \link[TMB:MakeADFun]{MakeADFun} (or \code{RTMB::MakeADFun} for a \code{\link{g3_to_rtmb}} model), or location of temporary script if \var{output_script} is TRUE}
   \subsection{g3_tmb_fn}{
     An R function with the signature \code{function (par = NULL)}, where:
     \var{par} can be \code{NULL} (use default parameter values), a parameter template \code{\link{data.frame}}, or a parameter list.

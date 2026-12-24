@@ -28,16 +28,16 @@ actions <- list(
     
     g3a_weightloss(
         st,
-        rel_loss = g3_parameterized("ut_rel_loss_len_mw", value = 0),
+        rel_loss = g3_parameterized("ut_rel_loss_len_mw", value = 0, type = "FLAG"),
         min_weight = g3_formula(mw * st__midlen, mw = g3_parameterized("ut_min_weight_len_mw", value = 0)),
         run_step = 2,
-        run_f = g3_formula(x > 0, x = g3_parameterized("ut_rel_loss_len_mw", value = 0)) ),
+        run_f = g3_formula(x > 0, x = g3_parameterized("ut_rel_loss_len_mw", value = 0, type = "FLAG")) ),
 
     g3a_weightloss(st,
         # Remove "10" from body weight, with a minimum based on length
-        abs_loss = g3_parameterized("ut_abs_loss_len_mw", value = 0),
+        abs_loss = g3_parameterized("ut_abs_loss_len_mw", value = 0, type = "FLAG"),
         min_weight = g3_formula(mw * st__midlen, mw = g3_parameterized("ut_min_weight_len_mw", value = 0)),
-        run_f = g3_formula(x > 0, x = g3_parameterized("ut_abs_loss_len_mw", value = 0)) ),
+        run_f = g3_formula(x > 0, x = g3_parameterized("ut_abs_loss_len_mw", value = 0, type = "FLAG")) ),
 
     g3l_abundancedistribution(
         'test_results',

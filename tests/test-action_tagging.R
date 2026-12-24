@@ -10,7 +10,7 @@ prey_a <- g3_stock('prey_a', seq(1, 10)) %>% g3s_tag(tags)
 fleet_a <- g3_fleet('fleet_a')
 
 actions <- list(
-    g3a_time(2000, ~2000 + g3_param('years', value = 1) - 1, step_lengths = c(6,6), project_years = 0),
+    g3a_time(2000, ~2000 + g3_param('years', value = 1L, type = "FLAG") - 1, step_lengths = c(6,6), project_years = 0),
     gadget3:::g3a_initialconditions_manual(prey_a, ~10 * prey_a__midlen, ~100 * prey_a__midlen),
     g3a_predate_tagrelease(
         fleet_a,
@@ -24,11 +24,11 @@ actions <- list(
             year = c(2000, 2001),
             tag = tags[c('H1-00', 'H1-01')],
             stringsAsFactors = FALSE), value_field = "tag"),
-        run_f = ~cur_step == 2 && cur_year < g3_param('harvest_end', value = 2999)),
+        run_f = ~cur_step == 2 && cur_year < g3_param('harvest_end', value = 2999L, type = "FLAG")),
     g3a_tag_shedding(
         list(prey_a),
         tagshed_f = log(8),  # i.e. 0.125 will loose their tag
-        run_f = ~cur_year >= g3_param('tagshed_start', value = 2999)),
+        run_f = ~cur_year >= g3_param('tagshed_start', value = 2999L, type = "FLAG")),
     # NB: Only required for testing
     gadget3:::g3l_test_dummy_likelihood() )
 actions <- c(actions, list(

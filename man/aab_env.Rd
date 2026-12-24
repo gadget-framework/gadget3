@@ -11,11 +11,15 @@
 \alias{g3_matrix_vec}
 \alias{lgamma_vec}
 \alias{logspace_add}
+\alias{mean}
 \alias{normalize_vec}
 \alias{nvl}
 \alias{print_array}
 \alias{ratio_add_pop}
+\alias{select_lt}
 \alias{REPORT}
+\alias{rnorm}
+\alias{runif}
 \alias{REprintf}
 \alias{Rprintf}
 \alias{nonconform_mult}
@@ -37,9 +41,16 @@
   Due to TMB limitations these should be used when you have a vector not scalar input.
 }
 
-\section{ADREPORT}{TMB's \code{ADREPORT} function. See \link[TMB:sdreport]{sdreport} documentation}
+\section{ADREPORT}{
+  TMB's \code{ADREPORT} function. See \link[TMB:sdreport]{sdreport} documentation.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::ADREPORT}. Does nothing in \code{\link{g3_to_r}} models.
+}
 
-\section{as_integer}{C++ compatible equivalent to \code{\link{as.integer}}}
+\section{as_integer}{
+  C++ compatible equivalent to \code{\link{as.integer}}.
+  In \code{\link{g3_to_rtmb}} models, an AD value is an error, as its integer couldn't change on the tape.
+  Mark a parameter used as an integer, e.g. a number of years, as a FLAG (see \code{\link{g3_param}}).
+}
 
 \section{as.numeric}{R \code{\link{as.numeric}} or TMB \code{asDouble}}
 
@@ -72,8 +83,20 @@
 
 \section{lgamma_vec}{Vector equivalent of \code{\link{lgamma}}}
 
+\section{is.nan / is.finite}{
+  \code{\link{is.nan}} and \code{\link{is.finite}}.
+  In \code{\link{g3_to_rtmb}} models, the answer for AD values is decided when the model is taped,
+  as it is with TMB.
+}
+
 \section{logspace_add}{
   TMB's \code{logspace_add}, essentially a differentiable version of \code{\link{pmax}}.
+  In \code{\link{g3_to_rtmb}} models, RTMB's \code{logspace_add}.
+}
+
+\section{mean}{
+  \code{\link{mean}}.
+  In \code{\link{g3_to_rtmb}} models, \code{sum(x) / length(x)}, as RTMB's \code{mean} isn't AD-aware.
 }
 
 \section{normalize_vec}{
@@ -94,6 +117,13 @@
   Sum \var{orig_vec} & \var{new_vec} according to ratio of \var{orig_amount} & \var{new_amount}
 }
 
+\section{select_lt}{
+  \code{select_lt(x, threshold, if_lt, otherwise)} is \var{if_lt} where \var{x} < \var{threshold},
+  otherwise \var{otherwise}, with the comparison on the tape, so the choice follows \var{x} as parameters change.
+  In R, \code{if (x < threshold) if_lt else otherwise}. TMB and RTMB evaluate both branches,
+  so neither should be NaN or Inf.
+}
+
 \section{nonconform_add / nonconform_mult / nonconform_div / nonconform_div_avz}{
   Scalar sum/multiply/divide 2 non-conforming arrays,
   by treating the latter as a vector and repeating as many times as required.
@@ -104,6 +134,18 @@
 
 \section{REPORT}{
   TMB's \code{REPORT} function.
+  In \code{\link{g3_to_rtmb}} models, \code{RTMB::REPORT}, except while \code{\link{g3_tmb_fn}} records a tape of reports.
+  In \code{\link{g3_to_r}} models, adds the variable as an attribute of \var{nll}.
+}
+
+\section{rnorm / runif}{
+  \code{\link[stats]{rnorm}} and \code{\link[stats]{runif}}, e.g. for drawing projected values.
+  In \code{\link{g3_to_rtmb}} models, \code{rnorm(n, mean, sd)} computes \code{mean + sd * stats::rnorm(n)},
+  so \var{mean} & \var{sd} can be AD values. This gives the same values as \code{\link[stats]{rnorm}},
+  when \var{mean} & \var{sd} are scalars or length \var{n}.
+  While \code{\link{g3_tmb_fn}} records a tape of reports, \code{rnorm} draws with \code{RTMB::DataEval},
+  so later calls can draw again. \code{runif} can't be drawn again on a tape, so
+  \code{\link{g3_tmb_fn}} tapes a model that uses it again for each call.
 }
 
 \section{REprintf}{

@@ -10,7 +10,7 @@ g3_env$param_project_pool_mean <- g3_native(r = function (var, from_y, to_y, tot
     x <- var[idx[idx <= length(var)]]
     x <- x[is.finite(x)]
     if (logspace) log(mean(exp(x))) else mean(x)
-}, cpp = '[](array<Type> var, int from_y, int to_y, int total_years, int step_count, int logspace) -> Type {
+}, depends = c("is.finite", "mean"), cpp = '[](array<Type> var, int from_y, int to_y, int total_years, int step_count, int logspace) -> Type {
     int epy = var.size() == total_years ? 1 : step_count;  // Entries per year
     if (from_y < 0) from_y = 0;
 
@@ -70,11 +70,12 @@ g3_param_project_dlnorm <- function (
         return(-dnorm((vector<Type>)(lvar.vec()), lmean - exp(2*lstddev) / 2, exp(lstddev), 1));
     }')
     g3_param_project_dlnorm <- g3_native(r = function (lvar, lmean, lstddev) {
-        count <- length(lvar[!is.finite(lvar)])
-
-        lvar[!is.finite(lvar)] <- rnorm(count, mean = lmean - exp(2*lstddev) / 2, sd = exp(lstddev))
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does (see g3_env$is.finite)
+        finite <- is.finite(lvar)
+        lvar[!finite] <- rnorm(sum(!finite), mean = lmean - exp(2*lstddev) / 2, sd = exp(lstddev))
         return(lvar)
-    }, cpp = '[](array<Type> lvar, Type lmean, Type lstddev) {
+    }, depends = c("is.finite", "rnorm"), cpp = '[](array<Type> lvar, Type lmean, Type lstddev) {
         int count = lvar.size() - lvar.isFinite().count();
 
         vector<Type> rn = rnorm(count, lmean - exp(2*lstddev) / 2, exp(lstddev));
@@ -117,9 +118,12 @@ g3_param_project_dnorm <- function (
         return(-dnorm(var.vec(), mean, stddev, 1));
     }')
     g3_param_project_dnorm <- g3_native(r = function (var, mean, stddev) {
-        var[!is.finite(var)] <- rnorm(length(var[!is.finite(var)]), mean = mean, sd = stddev)
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does (see g3_env$is.finite)
+        finite <- is.finite(var)
+        var[!finite] <- rnorm(sum(!finite), mean = mean, sd = stddev)
         return(var)
-    }, cpp = '[](array<Type> var, Type mean, Type stddev) {
+    }, depends = c("is.finite", "rnorm"), cpp = '[](array<Type> var, Type mean, Type stddev) {
         int count = var.size() - var.isFinite().count();
 
         vector<Type> rn = rnorm(count, mean, stddev);
@@ -156,12 +160,14 @@ g3_param_project_rwalk <- function (
         return(-dnorm(d.vec(), mean, stddev, 1));
     }')
     g3_param_project_rwalk <- g3_native(r = function (var, mean, stddev) {
-        final_finite <- tail(var[is.finite(var)], 1)
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does (see g3_env$is.finite)
+        finite <- is.finite(var)
+        final_finite <- tail(var[finite], 1)
         dim(final_finite) <- NULL
-        var[!is.finite(var)] <- final_finite +
-            cumsum(rnorm(length(var[!is.finite(var)]), mean = mean, sd = stddev))
+        var[!finite] <- final_finite + cumsum(rnorm(sum(!finite), mean = mean, sd = stddev))
         return(var)
-    }, cpp = '[](array<Type> var, Type mean, Type stddev) -> array<Type> {
+    }, depends = c("is.finite", "rnorm"), cpp = '[](array<Type> var, Type mean, Type stddev) -> array<Type> {
         int count = var.size() - var.isFinite().count();
 
         vector<Type> rn = rnorm(count, mean, stddev);
@@ -204,15 +210,17 @@ g3_param_project_ar1 <- function (
 
     g3_param_project_nll_ar1 <- g3_native(r = function (var, phi, stddev, level) {
         noisemean <- 0
-        noisestddev <- stddev
+        # noisestddev needs to be > 0, or nll is inf. Optimiser will need a curve of some kind to work with
+        # NB: Select, rather than max(), which RTMB won't do of AD values
+        too_small <- stddev < 1e-7
+        noisestddev <- too_small * 1e-7 + (1 - too_small) * stddev
 
         lastvar <- head(var, -1)
         curvar <- tail(var, -1)
         c(0, -dnorm(
             curvar - phi * lastvar - (1 - phi) * level,
             noisemean,
-            # noisestddev needs to be > 0, or nll is inf. Optimiser will need a curve of some kind to work with
-            max(noisestddev, 1e-7),
+            noisestddev,
             log = TRUE ))
     }, cpp = '[](array<Type> var, Type phi, Type stddev, Type level) -> vector<Type> {
         Type noisemean = 0;
@@ -233,19 +241,22 @@ g3_param_project_ar1 <- function (
         return(nll);
     }')
     g3_param_project_ar1 <- g3_native(r = function (var, phi, stddev, level) {
-        if (all(is.finite(var))) return(var)
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does (see g3_env$is.finite)
+        finite <- is.finite(var)
+        if (all(finite)) return(var)
         noisemean <- 0
         noisestddev <- stddev
 
         lastvar <- 0
         for (i in seq_along(var)) {
-            if (!is.finite(var[[i]])) {  # Ignore non-projection values
+            if (!finite[[i]]) {  # Ignore non-projection values
                 var[[i]] <- phi * lastvar + (1 - phi) * level + rnorm(1, noisemean, noisestddev)
             }
             lastvar <- var[[i]]
         }
         return(var)
-    }, cpp = '[](array<Type> var, Type phi, Type stddev, Type level) -> vector<Type> {
+    }, depends = c("is.finite", "rnorm"), cpp = '[](array<Type> var, Type phi, Type stddev, Type level) -> vector<Type> {
         if (var.allFinite()) return var;
         Type noisemean = 0;
         Type noisestddev = stddev;
@@ -292,7 +303,7 @@ g3_param_project_logar1 <- function (
     }
 
     g3_param_project_nll_logar1 <- g3_native(r = function (logvar, phi, lstddev, loglevel) {
-        noisemean <- 0 - exp(2*lstddev) / 2
+        noisemean <- 0 - exp(2*lstddev) / (2 * (1 + phi))
         noisestddev <- exp(lstddev)
 
         lastlogvar <- head(logvar, -1)
@@ -303,7 +314,7 @@ g3_param_project_logar1 <- function (
             noisestddev,
             log = TRUE ))
     }, cpp = '[](array<Type> logvar, Type phi, Type lstddev, Type loglevel) -> vector<Type> {
-        Type noisemean = 0 - exp(2*lstddev) / 2;
+        Type noisemean = 0 - exp(2*lstddev) / (2 * (1 + phi));
         Type noisestddev = exp(lstddev);
 
         array<Type> lastlogvar(logvar.size() - 1);
@@ -320,21 +331,24 @@ g3_param_project_logar1 <- function (
         return(nll);
     }')
     g3_param_project_logar1 <- g3_native(r = function (logvar, phi, lstddev, loglevel) {
-        if (all(is.finite(logvar))) return(logvar)
-        noisemean <- 0 - exp(2*lstddev) / 2
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does (see g3_env$is.finite)
+        finite <- is.finite(logvar)
+        if (all(finite)) return(logvar)
+        noisemean <- 0 - exp(2*lstddev) / (2 * (1 + phi))
         noisestddev <- exp(lstddev)
 
         lastlogvar <- 0
         for (i in seq_along(logvar)) {
-            if (!is.finite(logvar[[i]])) {  # Ignore non-projection values
+            if (!finite[[i]]) {  # Ignore non-projection values
                 logvar[[i]] <- phi * lastlogvar + (1 - phi) * loglevel + rnorm(1, noisemean, noisestddev)
             }
             lastlogvar <- logvar[[i]]
         }
         return(logvar)
-    }, cpp = '[](array<Type> logvar, Type phi, Type lstddev, Type loglevel) -> vector<Type> {
+    }, depends = c("is.finite", "rnorm"), cpp = '[](array<Type> logvar, Type phi, Type lstddev, Type loglevel) -> vector<Type> {
         if (logvar.allFinite()) return logvar;
-        Type noisemean = 0 - exp(2*lstddev) / 2;
+        Type noisemean = 0 - exp(2*lstddev) / (2 * (1 + phi));
         Type noisestddev = exp(lstddev);
 
         Type lastlogvar = 0;
@@ -366,11 +380,14 @@ g3_param_project_bootstrap <- function (
     #     Whole years are copied, so per-step values keep their within-year pattern
     g3_param_project_bootstrap <- g3_native(r = function (logvar, from_y, to_y, block_size, total_years, step_count) {
         # logvar: log-space values by year (or year/step), finite for years from parameters, NaN for years to project
-        if (all(is.finite(logvar))) return(logvar)
+        # NB: Which values are to be projected (non-finite) is decided when taping,
+        #     as the C++ version does (see g3_env$is.finite)
+        finite <- is.finite(logvar)
+        if (all(finite)) return(logvar)
         epy <- if (length(logvar) == total_years) 1L else step_count  # Entries per year
 
         # Only sample from years before projection starts (also excludes retro years)
-        first_proj_y <- (which(!is.finite(logvar))[[1]] - 1L) %/% epy
+        first_proj_y <- (which(!finite)[[1]] - 1L) %/% epy
         from_y <- max(from_y, 0L)
         to_y <- min(to_y, first_proj_y - 1L)
         pool_size <- to_y - from_y + 1L
@@ -380,19 +397,20 @@ g3_param_project_bootstrap <- function (
         y <- first_proj_y
         while (y < total_years) {
             # Start a new block at a random year in the pool, such that the whole block fits within the pool
-            start <- floor(stats::runif(1) * (pool_size - block_size + 1L))
+            start <- floor(runif(1) * (pool_size - block_size + 1L))
             for (j in seq_len(min(block_size, total_years - y)) - 1L) {
                 src_y <- from_y + start + j
                 for (s in seq_len(epy)) {
                     # logvar[y, s] = logvar[src_y, s], i.e. copy whole year. Final year may be truncated, so check dst
+                    # NB: Each dst is only visited once, so (finite) from before copying is still accurate
                     dst <- y * epy + s
-                    if (dst <= length(logvar) && !is.finite(logvar[[dst]])) logvar[[dst]] <- logvar[[src_y * epy + s]]
+                    if (dst <= length(logvar) && !finite[[dst]]) logvar[[dst]] <- logvar[[src_y * epy + s]]
                 }
                 y <- y + 1L
             }
         }
         return(logvar)
-    }, cpp = '[](array<Type> logvar, int from_y, int to_y, int block_size, int total_years, int step_count) -> vector<Type> {
+    }, depends = c("is.finite", "runif"), cpp = '[](array<Type> logvar, int from_y, int to_y, int block_size, int total_years, int step_count) -> vector<Type> {
         // logvar: log-space values by year (or year/step), finite for years from parameters, NaN for years to project
         if (logvar.allFinite()) return logvar;
         int epy = logvar.size() == total_years ? 1 : step_count;  // Entries per year
@@ -444,7 +462,7 @@ g3_param_project <- function (
         by_stock = FALSE,
         weight = g3_parameterized(
             paste("proj", project_fs$name, param_name, "weight", sep = "_"),
-            optimise = FALSE, value = 1),
+            optimise = FALSE, value = 1, type = "FLAG"),
         scale = 1,
         offset = 0,
         random = TRUE ) {

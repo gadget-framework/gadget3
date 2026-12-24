@@ -121,7 +121,7 @@ g3l_sparsesample_sumsquares <- function (
         if ((finites && !weighting.isFinite()).any()) Rf_warning("g3l_sparsesample_sumsquares_stddev: 1/variance is NaN, use a custom weighing");
         finites = finites && weighting.isFinite();
         return(finites.select(weighting, 0) * (finites.select(model_mean, 1) - finites.select(obs_mean, 1)).pow(2) );
-    }', depends = c('avoid_zero_vec'))
+    }', depends = c('avoid_zero_vec', 'is.finite'))
 
     # NB: We don't define nllstock__nll, so g3l_sparsesample will define a g3_stock_instance()
     out <- f_substitute(
@@ -149,7 +149,7 @@ g3l_sparsesample <- function (
             function_f_name,
             nll_name,
             "weight",
-            sep = "_"), optimise = FALSE, value = 1),
+            sep = "_"), optimise = FALSE, value = 1, type = "FLAG"),
         run_at = g3_action_order$likelihood ) {
     stopifnot(is.list(stocks) && all(sapply(stocks, g3_is_stock)))
     stopifnot(is.list(predstocks) && all(sapply(predstocks, g3_is_stock)))

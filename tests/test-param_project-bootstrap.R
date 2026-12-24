@@ -78,8 +78,8 @@ ok(ut_cmp_equal(nll, 0), "nll: 0, no likelihood by default")
 ok_group("Single year pool") ##################################################
 
 m <- rec_model(g3_param_project_bootstrap(
-    from_year_f = g3_parameterized("rec.bs.from", value = 1992),
-    to_year_f = g3_parameterized("rec.bs.to", value = 1992) ))
+    from_year_f = g3_parameterized("rec.bs.from", value = 1992L, type = "FLAG"),
+    to_year_f = g3_parameterized("rec.bs.to", value = 1992L, type = "FLAG") ))
 params.in <- rec_params(m$cpp)
 nll <- m$fn(params.in) ; r <- attributes(nll) ; nll <- as.vector(nll)
 lvar <- as.vector(r$proj_bootstrap_stst_rec__lvar)
