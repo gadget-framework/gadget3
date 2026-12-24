@@ -3,6 +3,47 @@ library(unittest)
 
 library(gadget3)
 
+# Reference implementations, following the code of the tools ICES uses, quoting the lines
+# they follow. inttest/eqsim compares whole projections with msy::eqsim_run(); these pin
+# exactly the details it can't: the AR(1) error's sd convention, and FLR's advice rule,
+# which no inttest runs.
+
+# EqSim's Ferr, from standard normals z, one per projection year. gadget3's stddev is
+# the marginal sd of the error (WKMSYREF4's sigma_m), whereas Fcv is the conditional
+# sd of each year's innovation (sigma_c), so Fcv = stddev * sqrt(1 - rho^2).
+# msy::eqsim_run(), ices-tools-prod/msy@9618337 R/eqsim_run.R:
+#   262:  Ferr[1, ] <-    rnorm(n = Nmod, mean = 0, sd = 1) * Fcv / sqrt(1 - Fphi^2)
+#   264:    Ferr[j, ] <- Fphi * Ferr[j - 1, ] + Fcv *    rnorm(n = Nmod, mean = 0, sd = 1)
+#   https://github.com/ices-tools-prod/msy/blob/9618337dde343559978d609f4b493520c736bf1d/R/eqsim_run.R#L262-L264
+# NB: FLCore's rlnormar1(), which Fsquared uses, takes the marginal sd instead,
+#     flr/FLCore@0642117 R/oem.R:789: res[y, ] <- rho * res[y - 1, ] + sqrt(1 - rhosq) * res[y, ]
+#     https://github.com/flr/FLCore/blob/0642117cb7b66d398abc084f814c7c8b4a12dc8d/R/oem.R#L789
+ref_eqsim_ferr <- function (z, stddev, rho) {
+    Fcv <- stddev * sqrt(1 - rho^2)
+    Fphi <- rho
+    Ferr <- numeric(length(z))
+    Ferr[[1]] <- z[[1]] * Fcv / sqrt(1 - Fphi^2)
+    for (j in seq_along(z)[-1]) Ferr[[j]] <- Fphi * Ferr[[j - 1]] + Fcv * z[[j]]
+    return(Ferr)
+}
+
+# FLR's advice rule for spawning stock met, as Fsquared uses.
+# mse::hockeystick.hcr(), flr/mse@7e7ad4c R/hcr.R:
+#   113:  out <- c(ifelse(met <= lim, min,
+#   115:    ifelse(met < trigger,
+#   117:      (met - lim) * ((target - min) / (trigger - lim)) + min,
+#   119:    target)))
+#   122:  out[c(met < drop)] <- min
+#   https://github.com/flr/mse/blob/7e7ad4cf717706b738f236a1ddb1dfdbf2fc1285/R/hcr.R#L113-L122
+ref_hockeystick_hcr <- function (met, target, trigger, lim = 0, min = 0, drop = 0) {
+    out <- c(ifelse(met <= lim, min,
+        ifelse(met < trigger,
+            (met - lim) * ((target - min) / (trigger - lim)) + min,
+        target)))
+    out[c(met < drop)] <- min
+    return(out)
+}
+
 st <- g3_stock("st", c(10))
 stocks_fl <- list(
     a = g3_fleet(c(type = 'fl', 'a')),
@@ -91,20 +132,15 @@ ok(ut_cmp_identical(
     names(which((g3_array_agg(r$dend_st__num * r$dend_st__wgt, "year", step = 2) < 7.8e6 )))[[1]],
     "2005"), "Fall below btrigger at 2005 assessment step")
 
+# NB: The quota for Y:Y+1 comes from SSB at year Y's assessment step. The tolerance covers
+#     dif_pmin()'s smoothing just below btrigger, in 2005
+ssb_assess <- g3_array_agg(r$dend_st__num * r$dend_st__wgt, "year", step = 2)
 ok(ut_cmp_equal(
-    to_vect(r$quota_hockeyfleet_fl__var), c(
-    `1990:1990` = NaN, `1990:1991` = NaN, `1991:1992` = NaN, `1992:1993` = NaN,
-    `1993:1994` = NaN, `1994:1995` = NaN, `1995:1996` = NaN, `1996:1997` = 0.2,
-    `1997:1998` = 0.2, `1998:1999` = 0.2, `1999:2000` = 0.2, `2000:2001` = 0.2,
-    `2001:2002` = 0.2, `2002:2003` = 0.2, `2003:2004` = 0.2, `2004:2005` = 0.2,
-    `2005:2006` = 0.199819, `2006:2007` = 0.19758, `2007:2008` = 0.195411,
-    `2008:2009` = 0.193231, `2009:2010` = 0.191048, `2010:2011` = 0.18886,
-    `2011:2012` = 0.186669, `2012:2013` = 0.184473, `2013:2014` = 0.182274,
-    `2014:2015` = 0.18007, `2015:2016` = 0.177861, `2016:2017` = 0.175649,
-    `2017:2018` = 0.173432, `2018:2019` = 0.171212, `2019:2020` = 0.168986,
-    `2020:2021` = 0.166757, `2021:2022` = 0.164524, `2022:2023` = 0.162286,
-    `2023:2024` = 0.160044, `2024:2025` = 0.157797, `2025:2026` = 0.155546
-    ), tolerance = 5e-5), "quota_hockeyfleet_fl__var Constant until btrigger, then starts dropping")
+    to_vect(r$quota_hockeyfleet_fl__var),
+    structure(
+        c(rep(NaN, 7), ref_hockeystick_hcr(ssb_assess[as.character(1996:2025)], target = 0.2, trigger = 7.8e6)),
+        names = c("1990:1990", paste0(1990:2025, ":", 1991:2026)) ),
+    tolerance = 1e-4), "quota_hockeyfleet_fl__var Constant until btrigger, then starts dropping")
 
 x <- g3_array_agg(r$detail_st_fl_a__cons, year = 1990:1995, "step")
 ok(ut_cmp_equal(
@@ -281,24 +317,18 @@ ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with media
     set.seed(42) ; q0 <- attr(model_fn(params.in), "q_hist") ; seed0 <- .Random.seed
     ok(all(q0 > 0 & q0 < 0.2), "stddev = 0: Quota is the plain hockey-stick, below target")
 
-    # AR(1) advice error: one draw at the start of each projection year, none in 1990/1991
-    ar1_err <- function (z, stddev, rho) {
-        err <- stddev * z[[1]]
-        for (y in seq_along(z)[-1]) err[[y]] <- rho * err[[y - 1]] + sqrt(1 - rho^2) * stddev * z[[y]]
-        return(err)
-    }
-
+    # NB: One draw at the start of each of the 3 projection years, none in 1990/1991
     params.in <- g3_init_val(params.in, "fl.hs.stddev", 0.1)
     params.in <- g3_init_val(params.in, "fl.hs.rho", 0)
     set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hist") ; seed1 <- .Random.seed
-    set.seed(42) ; noise <- exp(0.1 * rnorm(3))
-    ok(ut_cmp_equal(q1, q0 * c(1, 1, noise)), "stddev = 0.1, rho = 0: Quota is multiplied by independent noise, drawn once per projection year")
+    set.seed(42) ; Ferr <- ref_eqsim_ferr(rnorm(3), 0.1, 0)
+    ok(ut_cmp_equal(q1, c(q0[1:2], q0[3:5] * exp(Ferr))), "stddev = 0.1, rho = 0: Quota is multiplied by independent noise, drawn once per projection year")
     ok(ut_cmp_identical(seed1, seed0), "stddev = 0.1: Same number of random draws as stddev = 0")
 
     params.in <- g3_init_val(params.in, "fl.hs.rho", 0.423)
     set.seed(42) ; q1 <- attr(model_fn(params.in), "q_hist")
-    set.seed(42) ; noise <- exp(ar1_err(rnorm(3), 0.1, 0.423))
-    ok(ut_cmp_equal(q1, q0 * c(1, 1, noise)), "stddev = 0.1, rho = 0.423: Quota is multiplied by AR(1) noise")
+    set.seed(42) ; Ferr <- ref_eqsim_ferr(rnorm(3), 0.1, 0.423)
+    ok(ut_cmp_equal(q1, c(q0[1:2], q0[3:5] * exp(Ferr))), "stddev = 0.1, rho = 0.423: Quota is multiplied by AR(1) noise")
     qs <- vapply(1:2000, function (i) attr(model_fn(params.in), "q_hist")[[3]], numeric(1))
     ok(abs(median(qs) / q0[[3]] - 1) < 0.02, paste0("stddev = 0.1: Noise has median ~1 (", signif(median(qs) / q0[[3]], 4), ")"))
 
@@ -307,6 +337,7 @@ ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with media
     errs <- t(vapply(1:2000, function (i) log(attr(model_fn(params.in), "q_hist") / q0)[3:5], numeric(3)))
     ok(all(abs(apply(errs, 2, sd) - 0.233) < 0.015), paste0("stddev = 0.233: Each year's error has sd ~0.233 (", paste(signif(apply(errs, 2, sd), 3), collapse = ", "), ")"))
     ok(abs(cor(c(errs[, 1:2]), c(errs[, 2:3])) - 0.423) < 0.05, paste0("rho = 0.423: Lag-1 autocorrelation ~0.423 (", signif(cor(c(errs[, 1:2]), c(errs[, 2:3])), 3), ")"))
+    gadget3:::ut_tmb_r_compare2(model_fn, g3_to_tmb(hs_actions(g3_quota_hockeystick(stocks_fl, stocks))), params.in)
 
     # Within g3_quota(), as models use it
     model_fn <- g3_to_r(hs_actions(g3_quota(g3_quota_hockeystick(stocks_fl, stocks), run_revstep = -1L)))
@@ -317,8 +348,8 @@ ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with media
     params.in <- g3_init_val(params.in, "fl.hs.rho", 0)
     set.seed(42) ; qq1 <- attr(model_fn(params.in), "q_hist")
     # NB: The quota for 1993 is chosen at the end of 1992, with the first projection year's error
-    set.seed(42) ; noise <- exp(0.1 * rnorm(3))
-    ok(ut_cmp_equal(qq1[[4]], qq0[[4]] * noise[[1]]), "g3_quota(): Quota for 1993 is multiplied by the noise drawn in 1992")
+    set.seed(42) ; Ferr <- ref_eqsim_ferr(rnorm(3), 0.1, 0)
+    ok(ut_cmp_equal(qq1[[4]], qq0[[4]] * exp(Ferr[[1]])), "g3_quota(): Quota for 1993 is multiplied by the noise drawn in 1992")
 
     model_fn <- g3_to_r(hs_actions(g3_quota_hockeystick(stocks_fl, stocks, stddev = 0)))
     ok(!any(grepl("stddev|rho", names(attr(model_fn, "parameter_template")))), "stddev = 0 as a plain number: No stddev or rho parameters")
@@ -362,25 +393,26 @@ ok_group("g3_quota_hockeystick: lim, min & drop give WKREBUILD2's advice rules",
     # SSB in 1990, from the plain hockey-stick far below trigger: target * SSB / trigger
     ssb <- attr(model_plain(params.in), "q_hist")[[1]] * 1e10 / 100
     params.in <- g3_init_val(params.in, "fl.hs.trigger", 2 * ssb)
+    ref_q <- function (...) ref_hockeystick_hcr(ssb, target = 100, ...)
 
-    ok(ut_cmp_equal(q_of("fl.hs.lim", 0), 100 * 0.5), "HCR_1 (lim, min & drop 0): target * SSB / trigger")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0), ref_q(trigger = 2 * ssb)), "HCR_1 (lim, min & drop 0): target * SSB / trigger")
     ok(ut_cmp_equal(q_of("fl.hs.lim", 0), attr(model_plain(params.in), "q_hist")[[1]]), "HCR_1: Same as the plain hockey-stick")
 
-    ok(ut_cmp_equal(q_of("fl.hs.blim", 1.1 * ssb), 0), "HCR_2 (drop = Blim): SSB below Blim, so zero")
-    ok(ut_cmp_equal(q_of("fl.hs.blim", 0.9 * ssb), 100 * 0.5), "HCR_2 (drop = Blim): SSB above Blim, so the plain hockey-stick")
+    ok(ut_cmp_equal(q_of("fl.hs.blim", 1.1 * ssb), ref_q(trigger = 2 * ssb, drop = 1.1 * ssb)), "HCR_2 (drop = Blim): SSB below Blim, so zero")
+    ok(ut_cmp_equal(q_of("fl.hs.blim", 0.9 * ssb), ref_q(trigger = 2 * ssb, drop = 0.9 * ssb)), "HCR_2 (drop = Blim): SSB above Blim, so the plain hockey-stick")
 
-    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.5 * ssb), 100 * (0.5 / 1.5)), "HCR_3 (lim = Blim): Linear from 0 at Blim to target at trigger")
-    ok(ut_cmp_equal(q_of("fl.hs.lim", 1.5 * ssb), 0), "HCR_3 (lim = Blim): SSB below Blim, so zero")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.5 * ssb), ref_q(trigger = 2 * ssb, lim = 0.5 * ssb)), "HCR_3 (lim = Blim): Linear from 0 at Blim to target at trigger")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 1.5 * ssb), ref_q(trigger = 2 * ssb, lim = 1.5 * ssb)), "HCR_3 (lim = Blim): SSB below Blim, so zero")
 
     params.in <- g3_init_val(params.in, "fl.hs.min", 20)
-    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.5 * ssb), 20 + (100 - 20) * (0.5 / 1.5)), "HCR_4 (lim = Blim, min = 0.2 target): Linear from min at Blim to target at trigger")
-    ok(ut_cmp_equal(q_of("fl.hs.lim", 1.5 * ssb), 20), "HCR_4 (lim = Blim, min = 0.2 target): SSB below Blim, so min")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.5 * ssb), ref_q(trigger = 2 * ssb, lim = 0.5 * ssb, min = 20)), "HCR_4 (lim = Blim, min = 0.2 target): Linear from min at Blim to target at trigger")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 1.5 * ssb), ref_q(trigger = 2 * ssb, lim = 1.5 * ssb, min = 20)), "HCR_4 (lim = Blim, min = 0.2 target): SSB below Blim, so min")
     params.in <- g3_init_val(params.in, "fl.hs.trigger", 0.5 * ssb)
-    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.25 * ssb), 100), "HCR_4: SSB above trigger, so target")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.25 * ssb), ref_q(trigger = 0.5 * ssb, lim = 0.25 * ssb, min = 20)), "HCR_4: SSB above trigger, so target")
 
     params.in <- g3_init_val(params.in, "fl.hs.trigger", 2 * ssb)
     params.in <- g3_init_val(params.in, "fl.hs.lim", 0.5 * ssb)
     params.in <- g3_init_val(params.in, "fl.hs.blim", 1.1 * ssb)
-    ok(ut_cmp_equal(attr(model_fn(params.in), "q_hist")[[1]], 20), "drop & lim together: SSB below drop, so min")
+    ok(ut_cmp_equal(attr(model_fn(params.in), "q_hist")[[1]], ref_q(trigger = 2 * ssb, lim = 0.5 * ssb, min = 20, drop = 1.1 * ssb)), "drop & lim together: SSB below drop, so min")
     gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in)
 }))
