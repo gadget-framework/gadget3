@@ -49,6 +49,13 @@ inttest: install
 	parallel -j 8 --halt now,fail=1 Rscript ::: inttest/*/run.R
 	make vignettes G3_TEST=tmb
 
+# EqSim comparison for all of msy's stocks, a process each. NB: Each compiles its own model, using
+# ~2.3GB for ~35s, then ~0.7GB & a core for ~2.5 minutes
+EQSIM_JOBS ?= 4
+inttest-eqsim: install
+	parallel -j $(EQSIM_JOBS) --tag G3_EQSIM_STOCKS={} Rscript inttest/eqsim/run.R ::: \
+	    $$(Rscript -e 'data(icesStocks, package = "msy") ; cat(names(icesStocks))')
+
 coverage:
 	# NB: TMB transpiling and covr clash badly
 	G3_TEST="" R --vanilla -e 'covr::package_coverage(type = "all", line_exclusions = list("R/run_tmb.R"))'
@@ -98,4 +105,4 @@ release-news:
 	cat NEWS.md.o >> NEWS.md
 	rm NEWS.md.o
 
-.PHONY: all install full-install build check check-as-cran wincheck examples vignettes serve-docs test inttest coverage release release-description release-changelog release-news
+.PHONY: all install full-install build check check-as-cran wincheck examples vignettes serve-docs test inttest inttest-eqsim coverage release release-description release-changelog release-news

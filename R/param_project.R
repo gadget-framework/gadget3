@@ -292,7 +292,7 @@ g3_param_project_logar1 <- function (
     }
 
     g3_param_project_nll_logar1 <- g3_native(r = function (logvar, phi, lstddev, loglevel) {
-        noisemean <- 0 - exp(2*lstddev) / 2
+        noisemean <- 0 - exp(2*lstddev) / (2 * (1 + phi))
         noisestddev <- exp(lstddev)
 
         lastlogvar <- head(logvar, -1)
@@ -303,7 +303,7 @@ g3_param_project_logar1 <- function (
             noisestddev,
             log = TRUE ))
     }, cpp = '[](array<Type> logvar, Type phi, Type lstddev, Type loglevel) -> vector<Type> {
-        Type noisemean = 0 - exp(2*lstddev) / 2;
+        Type noisemean = 0 - exp(2*lstddev) / (2 * (1 + phi));
         Type noisestddev = exp(lstddev);
 
         array<Type> lastlogvar(logvar.size() - 1);
@@ -321,7 +321,7 @@ g3_param_project_logar1 <- function (
     }')
     g3_param_project_logar1 <- g3_native(r = function (logvar, phi, lstddev, loglevel) {
         if (all(is.finite(logvar))) return(logvar)
-        noisemean <- 0 - exp(2*lstddev) / 2
+        noisemean <- 0 - exp(2*lstddev) / (2 * (1 + phi))
         noisestddev <- exp(lstddev)
 
         lastlogvar <- 0
@@ -334,7 +334,7 @@ g3_param_project_logar1 <- function (
         return(logvar)
     }, cpp = '[](array<Type> logvar, Type phi, Type lstddev, Type loglevel) -> vector<Type> {
         if (logvar.allFinite()) return logvar;
-        Type noisemean = 0 - exp(2*lstddev) / 2;
+        Type noisemean = 0 - exp(2*lstddev) / (2 * (1 + phi));
         Type noisestddev = exp(lstddev);
 
         Type lastlogvar = 0;

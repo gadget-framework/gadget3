@@ -241,7 +241,7 @@ g3_param_project(
     Returns a "nll" & "project" \link{formula} objects for use as \var{project_fs}.
 
     The functions compare / generate a log-AR1 process projecting from any existing values, i.e:
-    \deqn{ V_t = \Phi V_{t-1} + (1 - \Phi) \Theta + \epsilon_{0 - \frac{e^{2*\Sigma}}{2},\Sigma} }
+    \deqn{ V_t = \Phi V_{t-1} + (1 - \Phi) \Theta + \epsilon_{0 - \frac{e^{2*\Sigma}}{2 (1 + \Phi)},e^{\Sigma}} }
     \deqn{ v = exp(V) }
     \describe{
       \item{\eqn{\Phi}}{\var{phi_f} / \code{(by_stock).(param_name).proj.phi} parameter}
