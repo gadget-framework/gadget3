@@ -326,3 +326,61 @@ ok_group("g3_quota_hockeystick: stddev multiplies by log-normal noise with media
     set.seed(42) ; ok(ut_cmp_identical(seed2, .Random.seed), "stddev = 0 as a plain number: No random draws")
     ok(ut_cmp_equal(q2, q0), "stddev = 0 as a plain number: Quota is the plain hockey-stick")
 }))
+
+ok_group("g3_quota_hockeystick: lim, min & drop give WKREBUILD2's advice rules", local({
+    stocks <- list(g3_stock(c("st", "imm"), 0:10 * 10) |> g3s_age(1, 3))
+    rule_actions <- function (q_hs) list(
+        g3a_time(1990, 1991),
+        lapply(stocks, g3a_initialconditions_normalcv),
+        g3_step(g3_formula({
+            q_hist[[cur_time + 1]] <- q_hs
+            REPORT(q_hist)
+        }, q_hist = rep(NaN, 2), q_hs = q_hs )),
+        # NB: Only required for testing
+        gadget3:::g3l_test_dummy_likelihood() )
+    model_plain <- g3_to_r(rule_actions(g3_quota_hockeystick(stocks_fl, stocks, unit = "biomass-year", stddev = 0)))
+    actions <- rule_actions(g3_quota_hockeystick(stocks_fl, stocks, unit = "biomass-year", stddev = 0,
+        lim = g3_parameterized("hs.lim", by_stock = stocks_fl),
+        min = g3_parameterized("hs.min", by_stock = stocks_fl),
+        drop = g3_parameterized("hs.blim", by_stock = stocks_fl) ))
+    model_fn <- g3_to_r(actions)
+    model_cpp <- g3_to_tmb(actions)
+    ok(!any(grepl("lim|min", names(attr(model_plain, "parameter_template")))), "lim/min/drop as plain 0: No extra parameters")
+
+    attr(model_fn, "parameter_template") |>
+        g3_init_val("*.K", 0.3) |>
+        g3_init_val("*.Linf", 80) |>
+        g3_init_val("*.t0", 0.2) |>
+        g3_init_val("*.lencv", 0.1) |>
+        g3_init_val("*.walpha", 0.01) |>
+        g3_init_val("*.wbeta", 3) |>
+        g3_init_val("fl.hs.target", 100) |>
+        g3_init_val("fl.hs.trigger", 1e10) |>
+        identity() -> params.in
+    q_of <- function (...) attr(model_fn(g3_init_val(params.in, ...)), "q_hist")[[1]]
+
+    # SSB in 1990, from the plain hockey-stick far below trigger: target * SSB / trigger
+    ssb <- attr(model_plain(params.in), "q_hist")[[1]] * 1e10 / 100
+    params.in <- g3_init_val(params.in, "fl.hs.trigger", 2 * ssb)
+
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0), 100 * 0.5), "HCR_1 (lim, min & drop 0): target * SSB / trigger")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0), attr(model_plain(params.in), "q_hist")[[1]]), "HCR_1: Same as the plain hockey-stick")
+
+    ok(ut_cmp_equal(q_of("fl.hs.blim", 1.1 * ssb), 0), "HCR_2 (drop = Blim): SSB below Blim, so zero")
+    ok(ut_cmp_equal(q_of("fl.hs.blim", 0.9 * ssb), 100 * 0.5), "HCR_2 (drop = Blim): SSB above Blim, so the plain hockey-stick")
+
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.5 * ssb), 100 * (0.5 / 1.5)), "HCR_3 (lim = Blim): Linear from 0 at Blim to target at trigger")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 1.5 * ssb), 0), "HCR_3 (lim = Blim): SSB below Blim, so zero")
+
+    params.in <- g3_init_val(params.in, "fl.hs.min", 20)
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.5 * ssb), 20 + (100 - 20) * (0.5 / 1.5)), "HCR_4 (lim = Blim, min = 0.2 target): Linear from min at Blim to target at trigger")
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 1.5 * ssb), 20), "HCR_4 (lim = Blim, min = 0.2 target): SSB below Blim, so min")
+    params.in <- g3_init_val(params.in, "fl.hs.trigger", 0.5 * ssb)
+    ok(ut_cmp_equal(q_of("fl.hs.lim", 0.25 * ssb), 100), "HCR_4: SSB above trigger, so target")
+
+    params.in <- g3_init_val(params.in, "fl.hs.trigger", 2 * ssb)
+    params.in <- g3_init_val(params.in, "fl.hs.lim", 0.5 * ssb)
+    params.in <- g3_init_val(params.in, "fl.hs.blim", 1.1 * ssb)
+    ok(ut_cmp_equal(attr(model_fn(params.in), "q_hist")[[1]], 20), "drop & lim together: SSB below drop, so min")
+    gadget3:::ut_tmb_r_compare2(model_fn, model_cpp, params.in)
+}))

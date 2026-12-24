@@ -4,6 +4,9 @@ g3_quota_hockeystick <- function (
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         trigger = g3_parameterized("hs.trigger", by_stock = predstocks),
         target = g3_parameterized("hs.target", by_stock = predstocks),
+        lim = 0,
+        min = 0,
+        drop = 0,
         stddev = g3_parameterized("hs.stddev", by_stock = predstocks, value = 0),
         rho = g3_parameterized("hs.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1),
         unit = c("harvest-rate-year", "biomass-year", "individuals-year") ) {
@@ -48,11 +51,29 @@ g3_quota_hockeystick <- function (
         }')
     }
 
+    # Below trigger, linear from min at lim to target at trigger, as FLR's mse::hockeystick.hcr()
+    plain_rule <- is.numeric(lim) && lim == 0 && is.numeric(min) && min == 0
+    ramp <- f_substitute(if (plain_rule) {
+        ~dif_pmin(totalssb / trigger, 1, 1e3)
+    } else {
+        ~dif_pmin(dif_pmax((totalssb - lim) / (trigger - lim), 0, 1e3), 1, 1e3)
+    }, list(
+        lim = lim,
+        trigger = trigger ))
     out <- f_substitute(
-        ~target * dif_pmin(totalssb / trigger, 1, 1e3),
+        if (plain_rule) ~target * ramp else ~min_c + (target - min_c) * ramp,
         list(
-            trigger = trigger,
+            ramp = ramp,
+            min_c = min,
             target = target ))
+
+    # Below drop, min, e.g. zero catch below Blim
+    if (!(is.numeric(drop) && drop == 0)) out <- f_substitute(
+        ~if (totalssb < drop) min_c else out,
+        list(
+            drop = drop,
+            min_c = min,
+            out = out ))
 
     # If stddev provided, multiply by log-normal noise with median 1
     if (!(is.numeric(stddev) && stddev == 0)) {
@@ -96,6 +117,9 @@ g3_quota_hockeyfleet <- function (
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         btrigger = g3_parameterized("hf.btrigger", by_stock = predstocks),
         harvest_rate = g3_parameterized("hf.harvest_rate", by_stock = predstocks),
+        lim = 0,
+        min = 0,
+        drop = 0,
         stddev = g3_parameterized("hf.stddev", by_stock = predstocks, value = 0),
         rho = g3_parameterized("hf.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1) ) {
     out <- g3_quota_hockeystick(
@@ -104,6 +128,9 @@ g3_quota_hockeyfleet <- function (
         preyprop_fs,
         trigger = btrigger,
         target = harvest_rate,
+        lim = lim,
+        min = min,
+        drop = drop,
         stddev = stddev,
         rho = rho,
         unit = "harvest-rate-year" )

@@ -17,6 +17,9 @@ g3_quota_hockeystick(
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         trigger = g3_parameterized("hs.trigger", by_stock = predstocks),
         target = g3_parameterized("hs.target", by_stock = predstocks),
+        lim = 0,
+        min = 0,
+        drop = 0,
         stddev = g3_parameterized("hs.stddev", by_stock = predstocks, value = 0),
         rho = g3_parameterized("hs.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1),
         unit = c("harvest-rate-year", "biomass-year", "individuals-year") )
@@ -27,6 +30,9 @@ g3_quota_hockeyfleet(
         preyprop_fs = 1,  # NB: Doesn't have to sum to 1
         btrigger = g3_parameterized("hf.btrigger", by_stock = predstocks),
         harvest_rate = g3_parameterized("hf.harvest_rate", by_stock = predstocks),
+        lim = 0,
+        min = 0,
+        drop = 0,
         stddev = g3_parameterized("hf.stddev", by_stock = predstocks, value = 0),
         rho = g3_parameterized("hf.rho", by_stock = predstocks, value = 0.423, lower = 0, upper = 1) )
 
@@ -71,6 +77,13 @@ g3_quota(
   }
   \item{target, harvest_rate}{
     The maximum quota value to be returned, assuming the stock is healthy, and above \var{trigger}, see formula
+  }
+  \item{lim, min, drop}{
+    Shape of the rule below \var{trigger}, as FLR's \code{mse::hockeystick.hcr()}:
+    the quota falls linearly from \var{target} at \var{trigger} to \var{min} at \var{lim}, and is \var{min} below \var{lim}.
+    Below \var{drop}, the quota is \var{min} whatever the rule says, e.g. zero catch below Blim.
+    All default to a plain 0, i.e. the plain hockey-stick, linear to 0 at no spawning stock, with no extra parameters.
+    \var{lim} should be below \var{trigger}. See "Advice rules" in details for examples.
   }
   \item{stddev}{
     Advice error: if > 0, multiply the output quota by log-normal noise with median 1, \eqn{e^{\epsilon_y}}.
@@ -171,6 +184,35 @@ g3_quota(
     \var{rho} is unchanged.
   }
 
+  \subsection{Advice rules}{
+    \var{lim}, \var{min} and \var{drop} give the advice rules WKREBUILD2 (ICES 2023, section 5.2) compared,
+    here for a harvest-rate quota with Blim set as \code{hf.blim}:
+
+    \describe{
+      \item{HCR_1, the ICES MSY advice rule, linear to 0 at no spawning stock}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks)}, the default.
+      }
+      \item{HCR_2, as HCR_1 but zero catch below Blim}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks, drop = g3_parameterized("hf.blim", by_stock = fleets))}
+      }
+      \item{HCR_3, linear from Btrigger to zero at Blim, zero below}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks, lim = g3_parameterized("hf.blim", by_stock = fleets))}
+      }
+      \item{HCR_4, linear from Btrigger to 0.2 of the target at Blim, constant below}{
+        \code{g3_quota_hockeyfleet(fleets, mat_stocks, lim = g3_parameterized("hf.blim", by_stock = fleets), min = g3_parameterized("hf.harvest_rate", by_stock = fleets, scale = 0.2))}
+      }
+    }
+
+    Blim is then set alongside the other parameters, e.g. \code{g3_init_val(params, "*.hf.blim", 1e6)}.
+    WKREBUILD2's rules, as ICES's and EqSim's, are defined on F.
+    With a harvest-rate quota the rule is linear in the harvest rate instead,
+    so below \var{trigger} it fishes a little less than the same rule on F, e.g. at half of the trigger with a target F of 0.8,
+    \eqn{-log(1 - 0.5 (1 - e^{-0.8})) = 0.32} rather than 0.4.
+    At and above \var{trigger} the two agree.
+
+    The advice error (\var{stddev}) applies to the rule's result, so a quota of 0 stays 0.
+  }
+
   \subsection{Fishing year}{
     Instead of generating a quota per calendar year or step, as we do with other projections, quotas are per fishing year.
 
@@ -207,7 +249,11 @@ g3_quota(
 
   ICES (2021) \href{https://doi.org/10.17895/ices.advice.7891}{ICES fisheries management reference points for category 1 and 2 stocks}, ICES Technical Guidelines, for when advice error is included,
 
-  EqSim, \code{eqsim_run()} in the \href{https://github.com/ices-tools-prod/msy}{msy} package, whose \code{Fcv} / \code{Fphi} advice error the AR(1) error follows
+  EqSim, \code{eqsim_run()} in the \href{https://github.com/ices-tools-prod/msy}{msy} package, whose \code{Fcv} / \code{Fphi} advice error the AR(1) error follows,
+
+  ICES (2023) \href{https://doi.org/10.17895/ices.pub.24763293}{Workshop on guidelines and methods for the design and evaluation of rebuilding plans for category 1-2 stocks (WKREBUILD2)}, ICES Scientific Reports 5:112, section 5.2, for the advice rules,
+
+  \code{hockeystick.hcr()} in FLR's \href{https://github.com/flr/mse}{mse} package, whose \var{lim}, \var{min} and \var{drop} these follow
 }
 
 \value{
@@ -216,10 +262,11 @@ g3_quota(
 
     \deqn{SS = \sum^{preys}_{p}{S_p N_p}} ... if unit = \code{"individuals-year"}
     \deqn{SS = \sum^{preys}_{p}{S_p N_p W_p}} ... otherwise
-    \deqn{Tg {min}(\frac{SS}{Tr}, 1)}
+    \deqn{Mn + (Tg - Mn) {min}({max}(\frac{SS - Lm}{Tr - Lm}, 0), 1)} ... or \eqn{Mn} if \eqn{SS < Dr}
     \describe{
       \item{\eqn{Tg}}{Target consumption, provided by \var{target} argument, by default the \code{hs.target} parameter}
       \item{\eqn{Tr}}{Trigger biomass / harvest-rate / individuals, provided by \var{trigger} argument, by default the \code{hs.trigger} parameter}
+      \item{\eqn{Lm}, \eqn{Mn}, \eqn{Dr}}{\var{lim}, \var{min} and \var{drop}, all 0 by default}
       \item{\eqn{SS}}{Spawning Stock (SS) in biomass / individuals}
       \item{\eqn{S_{p}}}{Suitable proportion of prey \eqn{p}, as decided by \var{preyprop_fs}}
       \item{\eqn{N_p}}{Total abundance of prey \eqn{p}}
